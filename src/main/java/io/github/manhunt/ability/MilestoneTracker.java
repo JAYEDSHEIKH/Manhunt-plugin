@@ -75,8 +75,7 @@ public final class MilestoneTracker implements Listener {
                             Placeholder.unparsed("diamonds", String.valueOf(milestone)),
                             Placeholder.unparsed("tier", String.valueOf(tier))));
                     online.showTitle(net.kyori.adventure.title.Title.title(
-                            plugin.messages().raw("ability.milestone",
-                                    Placeholder.unparsed("diamonds", String.valueOf(milestone)),
+                            plugin.messages().raw("ability.milestone-title",
                                     Placeholder.unparsed("tier", String.valueOf(tier))),
                             plugin.messages().raw("ability.milestone-subtitle"),
                             net.kyori.adventure.title.Title.Times.times(java.time.Duration.ZERO,
@@ -91,7 +90,9 @@ public final class MilestoneTracker implements Listener {
     private void give(Player player, AbilityType type, int tier) {
         ItemStack stack = plugin.abilityItems().create(type, tier);
         if (player.getInventory().firstEmpty() == -1) {
-            player.getWorld().dropItemNaturally(player.getLocation(), stack);
+            Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);
+            item.setOwner(player.getUniqueId());
+            item.setPickupDelay(0);
             plugin.messages().send(player, "ability.inventory-full");
         } else {
             player.getInventory().addItem(stack);

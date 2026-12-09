@@ -31,8 +31,10 @@ public final class StatsManager {
         data.set("hunts-played", data.getInt("hunts-played", 0) + 1);
         if (winner == GameManager.Winner.RUNNERS) {
             data.set("wins.runners", data.getInt("wins.runners", 0) + 1);
+            data.set("losses.hunters", data.getInt("losses.hunters", 0) + 1);
         } else if (winner == GameManager.Winner.HUNTERS) {
             data.set("wins.hunters", data.getInt("wins.hunters", 0) + 1);
+            data.set("losses.runners", data.getInt("losses.runners", 0) + 1);
         }
         int deaths = session.stats().deaths().values().stream().mapToInt(Integer::intValue).sum();
         data.set("deaths", data.getInt("deaths", 0) + deaths);

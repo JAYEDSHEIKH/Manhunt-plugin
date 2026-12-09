@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.potion.PotionEffect;
 
 /** Reapplies and protects perks across death, respawn, join and milk. */
 public final class PerkListener implements Listener {
@@ -36,22 +37,48 @@ public final class PerkListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        if (event.getCause() != EntityPotionEffectEvent.Cause.MILK
-                && event.getCause() != EntityPotionEffectEvent.Cause.COMMAND) {
+        EntityPotionEffectEvent.Action action = event.getAction();
+        if (action != EntityPotionEffectEvent.Action.REMOVED
+                && action != EntityPotionEffectEvent.Action.CLEARED) {
             return;
         }
-        if (event.getAction() != EntityPotionEffectEvent.Action.REMOVED
-                && event.getAction() != EntityPotionEffectEvent.Action.CLEARED) {
+        EntityPotionEffectEvent.Cause cause = event.getCause();
+        if (cause == EntityPotionEffectEvent.Cause.DEATH) {
+            // Respawn reapplies the perks.
             return;
         }
-        if (event.getOldEffect() == null) {
+        if (plugin.perks().isCleaning()) {
+            // Our own cleanup/clear is removing the effect; do not fight it.
             return;
         }
-        if (plugin.perks().hasPerk(player, event.getOldEffect().getType())) {
+        PotionEffect old = event.getOldEffect();
+        String name;
+        if (old == null) {
+            if (!plugin.perks().hasAnyPerk(player)) {
+                return;
+            }
+            name = "all";
+        } else {
+            if (!plugin.perks().hasPerk(player, old.getType())) {
+                return;
+            }
+            name = old.getType().getKey().getKey();
+        }
+        if (cause == EntityPotionEffectEvent.Cause.MILK
+                || cause == EntityPotionEffectEvent.Cause.COMMAND) {
             event.setCancelled(true);
-            plugin.console().debug("Blocked removal of perk "
-                    + event.getOldEffect().getType().getKey().getKey() + " from " + player.getName()
-                    + " (" + event.getCause() + ")");
+            plugin.console().debug("Blocked removal of perk " + name + " from " + player.getName()
+                    + " (" + cause + ")");
+            return;
         }
+        // Reapply instead of cancelling so a stronger vanilla effect is not made permanent.
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            plugin.perks().applyPerks(player);
+            plugin.console().debug("Reapplied perk " + name + " to " + player.getName()
+                    + " after " + cause);
+        });
     }
 }

@@ -27,11 +27,11 @@ public final class PluginConfig {
 
     // hunt
     public int countdownSeconds() {
-        return cfg().getInt("hunt.countdown-seconds", 5);
+        return clamp(cfg().getInt("hunt.countdown-seconds", 5), 0, 3600);
     }
 
     public int headStartSeconds() {
-        return cfg().getInt("hunt.head-start-seconds", 30);
+        return clamp(cfg().getInt("hunt.head-start-seconds", 30), 0, 3600);
     }
 
     public boolean freezeHuntersDuringHeadStart() {
@@ -48,7 +48,7 @@ public final class PluginConfig {
 
     // runners
     public int runnerLives() {
-        return Math.max(1, cfg().getInt("runners.lives", 1));
+        return clamp(cfg().getInt("runners.lives", 1), 1, 100);
     }
 
     public GameMode eliminatedGamemode() {
@@ -56,17 +56,18 @@ public final class PluginConfig {
         try {
             return GameMode.valueOf(raw.toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException ex) {
+            warn("Invalid game mode '" + raw + "' for runners.eliminated-gamemode, using SPECTATOR");
             return GameMode.SPECTATOR;
         }
     }
 
     public int disconnectGraceSeconds() {
-        return cfg().getInt("runners.disconnect-grace-seconds", 60);
+        return clamp(cfg().getInt("runners.disconnect-grace-seconds", 60), 0, 3600);
     }
 
     // compass
     public int compassUpdateTicks() {
-        return Math.max(1, cfg().getInt("compass.update-ticks", 20));
+        return clamp(cfg().getInt("compass.update-ticks", 20), 1, 1200);
     }
 
     public String compassItemName() {
@@ -96,42 +97,43 @@ public final class PluginConfig {
     }
 
     public int diamondsPerTier() {
-        return Math.max(1, cfg().getInt("abilities.danger-zone.diamonds-per-tier", 35));
+        return clamp(cfg().getInt("abilities.danger-zone.diamonds-per-tier", 35), 1, 100000);
     }
 
     public int maxTier() {
-        return Math.max(1, cfg().getInt("abilities.danger-zone.max-tier", 3));
+        return clamp(cfg().getInt("abilities.danger-zone.max-tier", 3), 1, 10);
     }
 
     public int zoneSize() {
-        return Math.max(1, cfg().getInt("abilities.danger-zone.zone-size", 20));
+        return clamp(cfg().getInt("abilities.danger-zone.zone-size", 20), 1, 128);
     }
 
     public int zoneVerticalRange() {
-        return Math.max(1, cfg().getInt("abilities.danger-zone.vertical-range", 24));
+        return clamp(cfg().getInt("abilities.danger-zone.vertical-range", 24), 1, 256);
     }
 
     public int runnerChance() {
-        return cfg().getInt("abilities.danger-zone.chance-percent.runner", 10);
+        return clamp(cfg().getInt("abilities.danger-zone.chance-percent.runner", 10), 0, 100);
     }
 
     public int hunterChance() {
-        return cfg().getInt("abilities.danger-zone.chance-percent.hunter", 20);
+        return clamp(cfg().getInt("abilities.danger-zone.chance-percent.hunter", 20), 0, 100);
     }
 
     public double damageHearts() {
-        return cfg().getDouble("abilities.danger-zone.damage-hearts", 1.0);
+        double value = cfg().getDouble("abilities.danger-zone.damage-hearts", 1.0);
+        return Math.max(0.0, Math.min(100.0, value));
     }
 
     public int maxActiveZones() {
-        return Math.max(1, cfg().getInt("abilities.danger-zone.max-active-zones", 3));
+        return clamp(cfg().getInt("abilities.danger-zone.max-active-zones", 3), 1, 50);
     }
 
     public ZoneTier zoneTier(int tier) {
         int clamped = Math.min(Math.max(1, tier), maxTier());
         String base = "abilities.danger-zone.tiers.tier-" + clamped;
-        int duration = cfg().getInt(base + ".duration-seconds", 15 + (clamped - 1) * 5);
-        int interval = cfg().getInt(base + ".strike-interval-ticks", Math.max(5, 25 - clamped * 5));
+        int duration = clamp(cfg().getInt(base + ".duration-seconds", 15 + (clamped - 1) * 5), 1, 3600);
+        int interval = clamp(cfg().getInt(base + ".strike-interval-ticks", Math.max(5, 25 - clamped * 5)), 1, 200);
         return new ZoneTier(duration, interval);
     }
 
@@ -141,7 +143,7 @@ public final class PluginConfig {
     }
 
     public int flightDurationSeconds() {
-        return cfg().getInt("abilities.flight.duration-seconds", 10);
+        return clamp(cfg().getInt("abilities.flight.duration-seconds", 10), 1, 3600);
     }
 
     public boolean flightRepeatable() {
@@ -149,7 +151,7 @@ public final class PluginConfig {
     }
 
     public int fallImmunityTimeoutSeconds() {
-        return cfg().getInt("abilities.flight.fall-immunity-timeout-seconds", 30);
+        return clamp(cfg().getInt("abilities.flight.fall-immunity-timeout-seconds", 30), 1, 3600);
     }
 
     // logging / stats
@@ -171,6 +173,20 @@ public final class PluginConfig {
             return fallback;
         }
         Material match = Material.matchMaterial(raw);
-        return match == null ? fallback : match;
+        if (match == null) {
+            warn("Invalid material '" + raw + "' at " + path + ", using " + fallback);
+            return fallback;
+        }
+        return match;
+    }
+
+    private void warn(String message) {
+        if (plugin.console() != null) {
+            plugin.console().warn(message);
+        }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 }

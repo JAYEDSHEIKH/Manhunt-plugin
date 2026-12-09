@@ -6,12 +6,15 @@ import io.github.manhunt.core.HuntSession;
 import io.github.manhunt.core.Role;
 import io.github.manhunt.util.Keys;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
@@ -22,6 +25,8 @@ import org.bukkit.scheduler.BukkitTask;
 public final class CompassManager {
 
     private final ManhuntPlugin plugin;
+    /** runner -> (world id -> last portal-exit location in that world) */
+    private final Map<UUID, Map<UUID, Location>> portalLocations = new HashMap<>();
     private BukkitTask updateTask;
     private int safetyCounter;
 
@@ -92,16 +97,45 @@ public final class CompassManager {
             return;
         }
         ItemStack stack = createCompass();
-        if (player.getInventory().firstEmpty() == -1) {
-            player.getWorld().dropItemNaturally(player.getLocation(), stack);
-        } else {
-            player.getInventory().addItem(stack);
+        var leftover = player.getInventory().addItem(stack);
+        for (ItemStack remaining : leftover.values()) {
+            dropFor(player, remaining);
         }
     }
 
-    public void ensureCompass(Player player) {
-        if (plugin.game().session().isHunter(player.getUniqueId())) {
+    /** Keeps exactly one tracker in the inventory, removing duplicates. */
+    public void ensureSingleCompass(Player player) {
+        ItemStack[] contents = player.getInventory().getContents();
+        boolean kept = false;
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack stack = contents[i];
+            if (!isTracker(stack)) {
+                continue;
+            }
+            if (!kept) {
+                kept = true;
+                if (stack.getAmount() > 1) {
+                    stack.setAmount(1);
+                    player.getInventory().setItem(i, stack);
+                }
+                continue;
+            }
+            player.getInventory().setItem(i, null);
+        }
+        if (!kept) {
             giveCompass(player);
+        }
+    }
+
+    private void dropFor(Player player, ItemStack stack) {
+        Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);
+        item.setOwner(player.getUniqueId());
+        item.setPickupDelay(0);
+    }
+
+    public void ensureCompass(Player player) {
+        if (player.isOnline() && plugin.game().session().isHunter(player.getUniqueId())) {
+            ensureSingleCompass(player);
         }
     }
 
@@ -118,9 +152,12 @@ public final class CompassManager {
         if (sameWorld) {
             aim = target.getLocation();
         } else {
-            aim = session.runnerLastLocation()
-                    .getOrDefault(target.getUniqueId(), java.util.Map.of())
-                    .get(hunterWorld.getUID());
+            aim = portalLocations.getOrDefault(target.getUniqueId(), Map.of()).get(hunterWorld.getUID());
+            if (aim == null) {
+                aim = session.runnerLastLocation()
+                        .getOrDefault(target.getUniqueId(), Map.of())
+                        .get(hunterWorld.getUID());
+            }
         }
         if (aim == null) {
             hunter.sendActionBar(plugin.messages().raw("compass.no-signal",
@@ -208,6 +245,7 @@ public final class CompassManager {
             }
         }
         session.hunterTarget().put(hunter.getUniqueId(), runners.get(index).getUniqueId());
+        plugin.console().event("Compass target: " + hunter.getName() + " -> " + runners.get(index).getName());
         updateCompass(hunter);
     }
 
@@ -216,7 +254,16 @@ public final class CompassManager {
             return;
         }
         plugin.game().session().runnerLastLocation()
-                .computeIfAbsent(runner.getUniqueId(), id -> new java.util.HashMap<>())
+                .computeIfAbsent(runner.getUniqueId(), id -> new HashMap<>())
+                .put(world.getUID(), location.clone());
+    }
+
+    /** Records the portal-exit location separately from periodic last-seen locations. */
+    public void recordPortalLocation(Player runner, World world, Location location) {
+        if (world == null || location == null) {
+            return;
+        }
+        portalLocations.computeIfAbsent(runner.getUniqueId(), id -> new HashMap<>())
                 .put(world.getUID(), location.clone());
     }
 
@@ -229,6 +276,7 @@ public final class CompassManager {
                 }
             }
         }
+        portalLocations.clear();
     }
 
     public void shutdown() {

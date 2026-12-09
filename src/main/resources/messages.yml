@@ -62,7 +62,10 @@ ability:
     danger-zone: "<gray>Places a <white><size>×<size></white> lightning zone.<newline><gray>Duration: <white><seconds>s <dark_gray>| <gray>Strike: <white><interval> ticks"
     flight: "<gray>Grants <white><seconds>s</white> of flight.<newline><gray>Includes a safe landing."
   milestone: "<gold><bold>MILESTONE! <white><diamonds> diamonds <dark_gray>→ <gold>Danger Zone T<tier>"
+  milestone-title: "<gold><bold>DANGER ZONE T<tier>"
   milestone-subtitle: "<gray>Given to every hunter"
+  hunters-only: "<red>Only hunters can use ability balls."
+  flight-used: "<red>Flight is not repeatable this hunt."
   danger-zone-placed: "<red><bold>DANGER ZONE! <gray>T<tier> for <white><seconds>s"
   danger-zone-max: "<red>Maximum active zones reached."
   danger-zone-ended: "<gray>Danger Zone T<tier> faded."
@@ -83,3 +86,4 @@ stats:
 debug:
   gave: "<green>Gave <white><ability> T<tier> <gray>to <white><player>."
   unknown-ability: "<red>Unknown ability: <white><ability>"
+  no-player: "<red>No player matched that selector."

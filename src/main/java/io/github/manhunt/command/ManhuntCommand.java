@@ -20,7 +20,9 @@ import java.util.List;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 
 /** The /manhunt Brigadier tree. */
@@ -96,25 +98,41 @@ public final class ManhuntCommand {
                         .then(Commands.argument("players", ArgumentTypes.players())
                                 .executes(ctx -> clearEffect(ctx, null))
                                 .then(Commands.argument("effect", ArgumentTypes.resource(RegistryKey.MOB_EFFECT))
-                                        .executes(ctx -> clearEffect(ctx, effectType(ctx))))))
+                                        .executes(ctx -> {
+                                            PotionEffectType type = effectType(ctx);
+                                            return type == null ? 0 : clearEffect(ctx, type);
+                                        }))))
                 .then(Commands.literal("list")
                         .executes(ctx -> listPerks(ctx, null))
                         .then(Commands.argument("player", ArgumentTypes.player())
-                                .executes(ctx -> listPerks(ctx, resolveSingle(ctx, "player")))));
+                                .executes(ctx -> {
+                                    Player player = resolveSingle(ctx, "player");
+                                    return player == null ? 0 : listPerks(ctx, player);
+                                })));
     }
 
     @SuppressWarnings("unchecked")
     private PotionEffectType effectType(CommandContext<CommandSourceStack> ctx) {
         TypedKey<PotionEffectType> key = (TypedKey<PotionEffectType>) ctx.getArgument("effect", TypedKey.class);
-        return Registry.MOB_EFFECT.get(key);
+        PotionEffectType type = Registry.MOB_EFFECT.get(key);
+        if (type == null) {
+            plugin.messages().send(ctx.getSource().getSender(), "debug.unknown-ability",
+                    Placeholder.unparsed("ability", String.valueOf(key)));
+        }
+        return type;
     }
 
     private int giveEffect(CommandContext<CommandSourceStack> ctx, int amplifier) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         List<Player> players = resolvePlayers(ctx, "players");
         PotionEffectType type = effectType(ctx);
+        if (type == null) {
+            return 0;
+        }
         for (Player player : players) {
             plugin.perks().give(player, type, amplifier);
         }
+        plugin.console().event("Perk given: " + type.getKey() + " amplifier " + amplifier
+                + " -> " + players.size() + " player(s)");
         return players.size();
     }
 
@@ -123,6 +141,8 @@ public final class ManhuntCommand {
         for (Player player : players) {
             plugin.perks().clear(player, type);
         }
+        plugin.console().event("Perk cleared: " + (type == null ? "all" : type.getKey())
+                + " -> " + players.size() + " player(s)");
         return players.size();
     }
 
@@ -150,6 +170,7 @@ public final class ManhuntCommand {
         }
         plugin.compass().giveCompass(player);
         plugin.messages().send(player, "compass.given");
+        plugin.console().event("Compass requested by " + player.getName());
         return 1;
     }
 
@@ -210,11 +231,23 @@ public final class ManhuntCommand {
             return 0;
         }
         Player player = resolveSingle(ctx, "player");
-        player.getInventory().addItem(plugin.abilityItems().create(type, tier));
+        if (player == null) {
+            return 0;
+        }
+        int clampedTier = Math.min(Math.max(1, tier), plugin.config().maxTier());
+        ItemStack stack = plugin.abilityItems().create(type, clampedTier);
+        var leftover = player.getInventory().addItem(stack);
+        for (ItemStack remaining : leftover.values()) {
+            Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
+            item.setOwner(player.getUniqueId());
+            item.setPickupDelay(0);
+        }
         plugin.messages().send(ctx.getSource().getSender(), "debug.gave",
                 Placeholder.unparsed("ability", type.display()),
-                Placeholder.unparsed("tier", String.valueOf(tier)),
+                Placeholder.unparsed("tier", String.valueOf(clampedTier)),
                 Placeholder.unparsed("player", player.getName()));
+        plugin.console().event("Debug ability given: " + type.id() + " T" + clampedTier
+                + " -> " + player.getName());
         return 1;
     }
 
@@ -224,6 +257,10 @@ public final class ManhuntCommand {
 
     private Player resolveSingle(CommandContext<CommandSourceStack> ctx, String name) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         List<Player> players = resolvePlayers(ctx, name);
+        if (players.isEmpty()) {
+            plugin.messages().send(ctx.getSource().getSender(), "debug.no-player");
+            return null;
+        }
         return players.get(0);
     }
 

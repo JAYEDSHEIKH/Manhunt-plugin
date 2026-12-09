@@ -42,6 +42,8 @@ public final class GameManager implements Listener {
     private final Set<BukkitTask> tasks = new HashSet<>();
     private final Map<UUID, GameMode> savedGameModes = new HashMap<>();
     private final Map<UUID, BukkitTask> graceTasks = new HashMap<>();
+    private final Map<UUID, PotionEffect> savedBlindness = new HashMap<>();
+    private final Set<UUID> blindedByPlugin = new HashSet<>();
     private GameState state = GameState.IDLE;
     private BukkitTask headStartTask;
 
@@ -55,6 +57,10 @@ public final class GameManager implements Listener {
 
     public GameState state() {
         return state;
+    }
+
+    private boolean isHuntActive() {
+        return state == GameState.COUNTDOWN || state == GameState.HEAD_START || state == GameState.RUNNING;
     }
 
     public void setState(GameState next) {
@@ -89,10 +95,14 @@ public final class GameManager implements Listener {
             }
             session.roles().put(player.getUniqueId(), role);
             if (state != GameState.IDLE) {
+                savedGameModes.putIfAbsent(player.getUniqueId(), player.getGameMode());
                 plugin.console().warn("Role changed during an active hunt: " + player.getName() + " -> " + role);
                 plugin.perks().applyPerks(player);
                 if (role == Role.HUNTER) {
+                    session.eliminatedRunners().remove(player.getUniqueId());
+                    restoreSavedGameMode(player);
                     plugin.compass().ensureCompass(player);
+                    plugin.hud().hideFor(player);
                 } else {
                     session.runnerLives().putIfAbsent(player.getUniqueId(), plugin.config().runnerLives());
                     removeTracker(player);
@@ -117,6 +127,7 @@ public final class GameManager implements Listener {
             if (role == Role.HUNTER) {
                 removeTracker(player);
             }
+            restoreSavedGameMode(player);
             plugin.messages().send(sender, "roles.removed",
                     Placeholder.unparsed("player", player.getName()),
                     Placeholder.unparsed("role", role.name()));
@@ -200,6 +211,7 @@ public final class GameManager implements Listener {
         session.roles().putAll(roles);
         session.setStartedAtMillis(System.currentTimeMillis());
         session.setNextDiamondMilestone(plugin.config().diamondsPerTier());
+        plugin.flight().resetForHunt();
         for (UUID id : roles.keySet()) {
             Player player = plugin.getServer().getPlayer(id);
             if (player == null) {
@@ -226,6 +238,11 @@ public final class GameManager implements Listener {
             if (session.isHunter(player.getUniqueId())) {
                 plugin.compass().giveCompass(player);
                 if (plugin.config().freezeHuntersDuringHeadStart()) {
+                    PotionEffect existing = player.getPotionEffect(PotionEffectType.BLINDNESS);
+                    if (existing != null) {
+                        savedBlindness.put(player.getUniqueId(), existing);
+                    }
+                    blindedByPlugin.add(player.getUniqueId());
                     player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS,
                             (plugin.config().headStartSeconds() + 3) * 20, 1, true, false, false));
                 }
@@ -259,9 +276,9 @@ public final class GameManager implements Listener {
             headStartTask = null;
         }
         setState(GameState.RUNNING);
+        restoreBlindness();
         for (Player player : participants()) {
             if (session.isHunter(player.getUniqueId())) {
-                player.removePotionEffect(PotionEffectType.BLINDNESS);
                 player.showTitle(Title.title(
                         plugin.messages().raw("hunt.released-title"),
                         plugin.messages().raw("hunt.released-subtitle"),
@@ -305,7 +322,10 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("diamonds", String.valueOf(session.diamondsMined())),
                     Placeholder.unparsed("zonehits", String.valueOf(session.stats().zoneHits())));
         }
-        plugin.console().success("Hunt ended. Winner: " + winnerName + " · " + durationText);
+        plugin.console().success("Hunt ended. Winner: " + winnerName + " · " + durationText
+                + " · Diamonds: " + session.diamondsMined()
+                + " · Zone hits: " + session.stats().zoneHits()
+                + " · Deaths: " + session.stats().deaths().values().stream().mapToInt(Integer::intValue).sum());
         if (plugin.config().statsEnabled()) {
             plugin.stats().recordHunt(winner, session, duration);
         }
@@ -335,13 +355,13 @@ public final class GameManager implements Listener {
         plugin.hud().hideAll();
 
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            player.removePotionEffect(PotionEffectType.BLINDNESS);
             GameMode mode = savedGameModes.get(player.getUniqueId());
-            if (mode != null && (player.getGameMode() == GameMode.SPECTATOR || player.getGameMode() == GameMode.ADVENTURE)) {
+            if (mode != null) {
                 player.setGameMode(mode);
             }
         }
         savedGameModes.clear();
+        restoreBlindness();
 
         // Clear ability balls from inventories.
         for (Player player : plugin.getServer().getOnlinePlayers()) {
@@ -355,7 +375,48 @@ public final class GameManager implements Listener {
         session.resetHunt();
     }
 
+    private void restoreBlindness() {
+        for (UUID id : blindedByPlugin) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player != null) {
+                player.removePotionEffect(PotionEffectType.BLINDNESS);
+            }
+        }
+        for (Map.Entry<UUID, PotionEffect> entry : savedBlindness.entrySet()) {
+            Player player = plugin.getServer().getPlayer(entry.getKey());
+            if (player != null) {
+                player.addPotionEffect(entry.getValue());
+            }
+        }
+        blindedByPlugin.clear();
+        savedBlindness.clear();
+    }
+
+    private void restoreSavedGameMode(Player player) {
+        GameMode mode = savedGameModes.remove(player.getUniqueId());
+        if (mode != null && player.getGameMode() != mode) {
+            player.setGameMode(mode);
+        }
+    }
+
+    private void eliminateRunner(Player player, String reason) {
+        if (session.eliminatedRunners().contains(player.getUniqueId())) {
+            return;
+        }
+        int lives = session.runnerLives().merge(player.getUniqueId(), -1, Integer::sum);
+        if (lives > 0) {
+            plugin.console().info("Runner " + reason + ": " + player.getName() + " (" + lives + " lives left)");
+            return;
+        }
+        session.eliminatedRunners().add(player.getUniqueId());
+        plugin.console().info("Runner eliminated (" + reason + "): " + player.getName());
+        checkRunnerWinCondition();
+    }
+
     private void checkRunnerWinCondition() {
+        if (state == GameState.IDLE || state == GameState.ENDED) {
+            return;
+        }
         for (Map.Entry<UUID, Role> entry : session.roles().entrySet()) {
             if (entry.getValue() == Role.RUNNER
                     && !session.eliminatedRunners().contains(entry.getKey())) {
@@ -398,15 +459,8 @@ public final class GameManager implements Listener {
             return;
         }
         session.stats().death(player.getUniqueId());
-        if (session.isRunner(player.getUniqueId()) && !session.eliminatedRunners().contains(player.getUniqueId())) {
-            int lives = session.runnerLives().merge(player.getUniqueId(), -1, Integer::sum);
-            if (lives <= 0) {
-                session.eliminatedRunners().add(player.getUniqueId());
-                plugin.console().info("Runner eliminated: " + player.getName());
-                checkRunnerWinCondition();
-            } else {
-                plugin.console().info("Runner died: " + player.getName() + " (" + lives + " lives left)");
-            }
+        if (session.isRunner(player.getUniqueId())) {
+            eliminateRunner(player, "died");
         }
     }
 
@@ -448,7 +502,7 @@ public final class GameManager implements Listener {
         if (!isParticipant(player)) {
             return;
         }
-        if (state == GameState.RUNNING && session.isRunner(player.getUniqueId())
+        if (isHuntActive() && session.isRunner(player.getUniqueId())
                 && !session.eliminatedRunners().contains(player.getUniqueId())) {
             int grace = plugin.config().disconnectGraceSeconds();
             plugin.console().info("Runner disconnected: " + player.getName() + " (grace " + grace + "s)");
@@ -456,9 +510,7 @@ public final class GameManager implements Listener {
                 graceTasks.remove(player.getUniqueId());
                 if (plugin.getServer().getPlayer(player.getUniqueId()) == null
                         && !session.eliminatedRunners().contains(player.getUniqueId())) {
-                    session.eliminatedRunners().add(player.getUniqueId());
-                    plugin.console().info("Runner elimination (disconnect timeout): " + player.getName());
-                    checkRunnerWinCondition();
+                    eliminateRunner(player, "disconnect timeout");
                 }
             }, grace * 20L);
             graceTasks.put(player.getUniqueId(), task);
@@ -469,8 +521,32 @@ public final class GameManager implements Listener {
     @EventHandler
     public void onEntityDeath(EntityDeathEvent event) {
         if (event.getEntityType() == org.bukkit.entity.EntityType.ENDER_DRAGON
-                && state == GameState.RUNNING) {
+                && state == GameState.RUNNING
+                && event.getEntity().getWorld().getEnvironment() == org.bukkit.World.Environment.THE_END) {
             endHunt(Winner.RUNNERS);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (state != GameState.HEAD_START || !plugin.config().freezeHuntersDuringHeadStart()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (!session.isHunter(player.getUniqueId())) {
+            return;
+        }
+        var cause = event.getCause();
+        if (cause != org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN
+                && cause != org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onServerLoad(org.bukkit.event.server.ServerLoadEvent event) {
+        if (event.getType() == org.bukkit.event.server.ServerLoadEvent.LoadType.RELOAD) {
+            plugin.console().error("Server /reload detected - Manhunt does not support it. Restart the server instead.");
         }
     }
 

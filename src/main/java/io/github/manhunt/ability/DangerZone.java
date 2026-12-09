@@ -14,6 +14,7 @@ public final class DangerZone {
     private final int tier;
     private int remainingTicks;
     private BukkitTask task;
+    private BukkitTask endTask;
 
     public DangerZone(World world, Location center, int size, int verticalRange, int tier, int durationTicks) {
         this.world = world;
@@ -59,17 +60,25 @@ public final class DangerZone {
         double dx = Math.abs(location.getX() - center.getX());
         double dz = Math.abs(location.getZ() - center.getZ());
         double dy = Math.abs(location.getY() - center.getY());
-        return dx <= size / 2.0 && dz <= size / 2.0 && dy <= verticalRange;
+        return dx < size / 2.0 && dz < size / 2.0 && dy <= verticalRange;
     }
 
     public void task(BukkitTask task) {
         this.task = task;
     }
 
+    public void endTask(BukkitTask endTask) {
+        this.endTask = endTask;
+    }
+
     public void cancel() {
         if (task != null) {
             task.cancel();
             task = null;
+        }
+        if (endTask != null) {
+            endTask.cancel();
+            endTask = null;
         }
     }
 }

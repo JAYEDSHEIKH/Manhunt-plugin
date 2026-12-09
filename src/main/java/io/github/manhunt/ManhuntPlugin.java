@@ -91,6 +91,12 @@ public final class ManhuntPlugin extends JavaPlugin {
         config.reload();
         messages.load();
         console.configure(config.debug(), config.fancyLogging());
+        compass.startTask();
+        if (game.state() != io.github.manhunt.core.GameState.IDLE) {
+            var session = game.session();
+            int perTier = config.diamondsPerTier();
+            session.setNextDiamondMilestone(((session.diamondsMined() / perTier) + 1) * perTier);
+        }
     }
 
     @Override

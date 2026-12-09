@@ -19,6 +19,8 @@ public final class PerkManager {
     private final ManhuntPlugin plugin;
     private final Map<UUID, List<Perk>> perks = new HashMap<>();
     private final Map<UUID, Set<PotionEffectType>> applied = new HashMap<>();
+    private final Map<UUID, Map<PotionEffectType, PotionEffect>> previousEffects = new HashMap<>();
+    private boolean cleaning;
 
     public PerkManager(ManhuntPlugin plugin) {
         this.plugin = plugin;
@@ -42,13 +44,13 @@ public final class PerkManager {
             return;
         }
         if (type == null) {
-            list.clear();
             removeApplied(player, null);
+            list.clear();
             plugin.messages().send(player, "perk.cleared", Placeholder.unparsed("player", player.getName()));
             return;
         }
-        list.removeIf(perk -> perk.type().equals(type));
         removeApplied(player, type);
+        list.removeIf(perk -> perk.type().equals(type));
         plugin.messages().send(player, "perk.removed",
                 Placeholder.unparsed("player", player.getName()),
                 Placeholder.unparsed("effect", effectName(type)));
@@ -76,49 +78,143 @@ public final class PerkManager {
         return list.stream().anyMatch(perk -> perk.type().equals(type));
     }
 
+    public boolean hasAnyPerk(Player player) {
+        List<Perk> list = perks.get(player.getUniqueId());
+        return list != null && !list.isEmpty();
+    }
+
+    /** True while the plugin is restoring/removing its own effects. */
+    public boolean isCleaning() {
+        return cleaning;
+    }
+
     public void applyPerks(Player player) {
+        if (!player.isOnline()) {
+            plugin.console().debug("Skipped perk apply for offline player " + player.getName());
+            return;
+        }
+        if (player.isDead()) {
+            // Respawn reapplies the perks.
+            plugin.console().debug("Skipped perk apply for dead player " + player.getName());
+            return;
+        }
         List<Perk> list = perks.get(player.getUniqueId());
         if (list == null || list.isEmpty()) {
             return;
         }
-        Set<PotionEffectType> types = applied.computeIfAbsent(player.getUniqueId(), id -> new HashSet<>());
+        UUID id = player.getUniqueId();
+        Set<PotionEffectType> types = applied.computeIfAbsent(id, key -> new HashSet<>());
+        Map<PotionEffectType, PotionEffect> previous = previousEffects.get(id);
         for (Perk perk : list) {
-            player.addPotionEffect(new PotionEffect(perk.type(), PotionEffect.INFINITE_DURATION,
-                    perk.amplifier(), true, plugin.config().showEffectParticles(), plugin.config().showEffectIcon()));
+            PotionEffect effect = new PotionEffect(perk.type(), PotionEffect.INFINITE_DURATION,
+                    perk.amplifier(), true, plugin.config().showEffectParticles(), plugin.config().showEffectIcon());
+            PotionEffect existing = player.getPotionEffect(perk.type());
+            if (existing != null && !isPluginEffect(existing, perk) && !types.contains(perk.type())
+                    && (previous == null || !previous.containsKey(perk.type()))) {
+                if (previous == null) {
+                    previous = new HashMap<>();
+                    previousEffects.put(id, previous);
+                }
+                previous.put(perk.type(), existing);
+                plugin.console().debug("Saved pre-existing " + effectName(perk.type())
+                        + " for " + player.getName() + " before applying perk");
+            }
+            player.addPotionEffect(effect);
             types.add(perk.type());
         }
         plugin.console().debug("Applied " + list.size() + " perk(s) to " + player.getName());
     }
 
-    /** Removes only effects the plugin applied. Perk assignments are kept. */
+    /** Removes only effects the plugin applied, restoring any pre-existing ones. Perk assignments are kept. */
     public void cleanupApplied() {
-        for (Map.Entry<UUID, Set<PotionEffectType>> entry : applied.entrySet()) {
-            Player player = plugin.getServer().getPlayer(entry.getKey());
-            if (player == null) {
-                continue;
+        cleaning = true;
+        try {
+            for (Map.Entry<UUID, Set<PotionEffectType>> entry : applied.entrySet()) {
+                Player player = plugin.getServer().getPlayer(entry.getKey());
+                if (player == null) {
+                    continue;
+                }
+                Map<PotionEffectType, PotionEffect> previous = previousEffects.get(entry.getKey());
+                for (PotionEffectType type : entry.getValue()) {
+                    restore(player, type, previous);
+                }
             }
-            for (PotionEffectType type : entry.getValue()) {
-                player.removePotionEffect(type);
-            }
+        } finally {
+            cleaning = false;
         }
         applied.clear();
+        previousEffects.clear();
     }
 
     private void removeApplied(Player player, PotionEffectType type) {
-        Set<PotionEffectType> types = applied.get(player.getUniqueId());
-        if (type == null) {
-            if (types != null) {
-                for (PotionEffectType appliedType : types) {
-                    player.removePotionEffect(appliedType);
+        UUID id = player.getUniqueId();
+        Set<PotionEffectType> types = applied.get(id);
+        Map<PotionEffectType, PotionEffect> previous = previousEffects.get(id);
+        cleaning = true;
+        try {
+            if (type == null) {
+                if (types != null) {
+                    for (PotionEffectType appliedType : types) {
+                        restore(player, appliedType, previous);
+                    }
+                    types.clear();
                 }
-                types.clear();
+            } else {
+                restore(player, type, previous);
+                if (types != null) {
+                    types.remove(type);
+                }
             }
+        } finally {
+            cleaning = false;
+        }
+        if (type == null) {
+            previousEffects.remove(id);
+        } else if (previous != null) {
+            previous.remove(type);
+            if (previous.isEmpty()) {
+                previousEffects.remove(id);
+            }
+        }
+    }
+
+    private void restore(Player player, PotionEffectType type, Map<PotionEffectType, PotionEffect> previous) {
+        if (previous != null && previous.containsKey(type)) {
+            player.removePotionEffect(type);
+            player.addPotionEffect(previous.get(type));
+            plugin.console().debug("Restored pre-existing " + effectName(type) + " for " + player.getName());
             return;
         }
-        player.removePotionEffect(type);
-        if (types != null) {
-            types.remove(type);
+        PotionEffect current = player.getPotionEffect(type);
+        Perk perk = perkFor(player, type);
+        if (current == null || perk == null) {
+            return;
         }
+        if (isPluginEffect(current, perk)) {
+            player.removePotionEffect(type);
+            plugin.console().debug("Removed applied perk " + effectName(type) + " from " + player.getName());
+        } else {
+            plugin.console().debug("Kept stronger " + effectName(type) + " on " + player.getName());
+        }
+    }
+
+    private Perk perkFor(Player player, PotionEffectType type) {
+        List<Perk> list = perks.get(player.getUniqueId());
+        if (list == null) {
+            return null;
+        }
+        for (Perk perk : list) {
+            if (perk.type().equals(type)) {
+                return perk;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isPluginEffect(PotionEffect effect, Perk perk) {
+        return effect.getType().equals(perk.type())
+                && effect.getAmplifier() == perk.amplifier()
+                && effect.getDuration() == PotionEffect.INFINITE_DURATION;
     }
 
     private static String effectName(PotionEffectType type) {

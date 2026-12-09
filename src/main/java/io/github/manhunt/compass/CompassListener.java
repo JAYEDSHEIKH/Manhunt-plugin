@@ -11,6 +11,7 @@ import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -52,8 +53,11 @@ public final class CompassListener implements Listener {
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
-        plugin.getServer().getScheduler().runTaskLater(plugin,
-                () -> plugin.compass().ensureCompass(player), 1L);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (plugin.game().session().isHunter(player.getUniqueId())) {
+                plugin.compass().ensureSingleCompass(player);
+            }
+        }, 1L);
     }
 
     @EventHandler
@@ -62,7 +66,7 @@ public final class CompassListener implements Listener {
         if (plugin.game().state() != io.github.manhunt.core.GameState.IDLE
                 && plugin.game().session().isHunter(player.getUniqueId())) {
             plugin.getServer().getScheduler().runTaskLater(plugin,
-                    () -> plugin.compass().ensureCompass(player), 2L);
+                    () -> plugin.compass().ensureSingleCompass(player), 2L);
         }
     }
 
@@ -80,11 +84,27 @@ public final class CompassListener implements Listener {
         }
         Location from = event.getFrom();
         plugin.compass().recordLocation(event.getPlayer(), from.getWorld(), from);
+        plugin.compass().recordPortalLocation(event.getPlayer(), from.getWorld(), from);
+    }
+
+    @EventHandler
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        if (!plugin.game().session().isRunner(player.getUniqueId())) {
+            return;
+        }
+        var from = event.getFrom();
+        Location last = plugin.game().session().runnerLastLocation()
+                .getOrDefault(player.getUniqueId(), java.util.Map.of())
+                .get(from.getUID());
+        if (last != null) {
+            plugin.compass().recordLocation(player, from, last);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
-        if (!plugin.config().blockMovingToContainers() || !(event.getWhoClicked() instanceof Player)) {
+        if (!plugin.config().blockMovingToContainers() || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
         Inventory clicked = event.getClickedInventory();
@@ -94,6 +114,10 @@ public final class CompassListener implements Listener {
         ItemStack moving = event.getCursor();
         if (!plugin.compass().isTracker(moving)) {
             moving = event.getCurrentItem();
+        }
+        int hotbarButton = event.getHotbarButton();
+        if (hotbarButton >= 0 && !plugin.compass().isTracker(moving)) {
+            moving = player.getInventory().getItem(hotbarButton);
         }
         if (!plugin.compass().isTracker(moving)) {
             return;

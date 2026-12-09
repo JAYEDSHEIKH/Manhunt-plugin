@@ -4,7 +4,10 @@ import io.github.manhunt.ManhuntPlugin;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import org.bukkit.GameRule;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -40,8 +43,15 @@ public final class AbilityListener implements Listener {
         if (type == null) {
             return;
         }
+        if (event.useItemInHand() == Event.Result.DENY) {
+            return;
+        }
         event.setCancelled(true);
         Player player = event.getPlayer();
+        if (!plugin.game().session().isHunter(player.getUniqueId())) {
+            plugin.messages().send(player, "ability.hunters-only");
+            return;
+        }
         int tier = plugin.abilityItems().tierOf(item);
         boolean used = switch (type) {
             case DANGER_ZONE -> plugin.dangerZones().place(player, tier);
@@ -53,6 +63,7 @@ public final class AbilityListener implements Listener {
     }
 
     @EventHandler
+    @SuppressWarnings("removal")
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         List<ItemStack> saved = new ArrayList<>();
@@ -69,6 +80,22 @@ public final class AbilityListener implements Listener {
                     .computeIfAbsent(player.getUniqueId(), id -> new ArrayList<>())
                     .addAll(saved);
         }
+        if (Boolean.TRUE.equals(player.getWorld().getGameRuleValue(GameRule.KEEP_INVENTORY))) {
+            List<ItemStack> kept = new ArrayList<>();
+            var contents = player.getInventory().getContents();
+            for (int slot = 0; slot < contents.length; slot++) {
+                ItemStack stack = contents[slot];
+                if (plugin.abilityItems().isAbility(stack)) {
+                    kept.add(stack);
+                    player.getInventory().setItem(slot, null);
+                }
+            }
+            if (!kept.isEmpty()) {
+                plugin.game().session().pendingBallReturns()
+                        .computeIfAbsent(player.getUniqueId(), id -> new ArrayList<>())
+                        .addAll(kept);
+            }
+        }
         plugin.flight().cleanup(player);
     }
 
@@ -83,7 +110,9 @@ public final class AbilityListener implements Listener {
             }
             for (ItemStack stack : pending) {
                 if (player.getInventory().firstEmpty() == -1) {
-                    player.getWorld().dropItemNaturally(player.getLocation(), stack);
+                    Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);
+                    item.setOwner(player.getUniqueId());
+                    item.setPickupDelay(0);
                     plugin.messages().send(player, "ability.inventory-full");
                 } else {
                     player.getInventory().addItem(stack);

@@ -59,9 +59,13 @@ public final class HudManager {
         bossBar.progress(Math.min(1f, intoTier / (float) perTier));
     }
 
+    public void hideFor(Player player) {
+        player.hideBossBar(bossBar);
+    }
+
     public void hideAll() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            player.hideBossBar(bossBar);
+            hideFor(player);
         }
     }
 

@@ -4,11 +4,15 @@ import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.core.GameState;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.title.Title;
+import org.bukkit.GameMode;
+import org.bukkit.Particle;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.scheduler.BukkitTask;
@@ -20,6 +24,7 @@ public final class FlightManager {
         boolean previousAllowFlight;
         int remainingSeconds;
         BukkitTask countdown;
+        BukkitTask trail;
         BukkitTask landingWatch;
         BukkitTask timeout;
     }
@@ -27,6 +32,7 @@ public final class FlightManager {
     private final ManhuntPlugin plugin;
     private final Map<UUID, FlightState> active = new HashMap<>();
     private final Map<UUID, FlightState> landing = new HashMap<>();
+    private final Set<UUID> used = new HashSet<>();
 
     public FlightManager(ManhuntPlugin plugin) {
         this.plugin = plugin;
@@ -41,11 +47,16 @@ public final class FlightManager {
             plugin.messages().send(player, "ability.already-flying");
             return false;
         }
+        if (!plugin.config().flightRepeatable() && used.contains(player.getUniqueId())) {
+            plugin.messages().send(player, "ability.flight-used");
+            return false;
+        }
 
         FlightState state = new FlightState();
         state.previousAllowFlight = player.getAllowFlight();
         state.remainingSeconds = plugin.config().flightDurationSeconds();
         active.put(player.getUniqueId(), state);
+        used.add(player.getUniqueId());
 
         player.setAllowFlight(true);
         player.setFlying(true);
@@ -54,6 +65,8 @@ public final class FlightManager {
                 plugin.messages().raw("ability.flight-subtitle",
                         Placeholder.unparsed("seconds", String.valueOf(state.remainingSeconds))),
                 Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(2), Duration.ofMillis(250))));
+        player.sendActionBar(plugin.messages().raw("ability.flight-active",
+                Placeholder.unparsed("seconds", String.valueOf(state.remainingSeconds))));
 
         state.countdown = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             state.remainingSeconds--;
@@ -64,6 +77,13 @@ public final class FlightManager {
             player.sendActionBar(plugin.messages().raw("ability.flight-active",
                     Placeholder.unparsed("seconds", String.valueOf(state.remainingSeconds))));
         }, 20L, 20L);
+        state.trail = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            if (player.isOnline()) {
+                player.getWorld().spawnParticle(Particle.END_ROD, player.getLocation(),
+                        2, 0.08, 0.08, 0.08, 0.0);
+            }
+        }, 0L, 5L);
+        plugin.console().event("Flight started for " + player.getName() + " (" + state.remainingSeconds + "s)");
         return true;
     }
 
@@ -75,20 +95,48 @@ public final class FlightManager {
         if (state.countdown != null) {
             state.countdown.cancel();
         }
+        if (state.trail != null) {
+            state.trail.cancel();
+        }
         if (player.isOnline()) {
-            player.setFlying(false);
-            player.setAllowFlight(state.previousAllowFlight);
+            restoreFlight(player, state);
             plugin.messages().send(player, "ability.flight-ended");
         }
         beginFallImmunity(player, state);
     }
 
+    /**
+     * Leaves Creative/Spectator flight state untouched; only restores the previous state for
+     * modes where the plugin actually changed it.
+     */
+    private void restoreFlight(Player player, FlightState state) {
+        GameMode mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+            return;
+        }
+        player.setFlying(false);
+        player.setAllowFlight(state.previousAllowFlight);
+    }
+
     @SuppressWarnings("deprecation")
     private void beginFallImmunity(Player player, FlightState state) {
+        if (!player.isOnline() || player.isDead() || player.isOnGround()) {
+            clearFallImmunity(player);
+            return;
+        }
         landing.put(player.getUniqueId(), state);
         plugin.game().session().fallImmune().add(player.getUniqueId());
+        int[] graceTicks = {10};
         state.landingWatch = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-            if (!player.isOnline() || player.isOnGround() || player.isDead()) {
+            if (!player.isOnline() || player.isDead()) {
+                clearFallImmunity(player);
+                return;
+            }
+            if (graceTicks[0] > 0) {
+                graceTicks[0] -= 2;
+                return;
+            }
+            if (player.isOnGround()) {
                 clearFallImmunity(player);
             }
         }, 2L, 2L);
@@ -128,29 +176,48 @@ public final class FlightManager {
             if (flying.countdown != null) {
                 flying.countdown.cancel();
             }
+            if (flying.trail != null) {
+                flying.trail.cancel();
+            }
             if (player.isOnline()) {
-                player.setFlying(false);
-                player.setAllowFlight(flying.previousAllowFlight);
+                restoreFlight(player, flying);
             }
         }
         clearFallImmunity(player);
     }
 
+    /** Clears the per-hunt flight usage so a new hunt can award flight again. */
+    public void resetForHunt() {
+        used.clear();
+    }
+
     public void cleanupAll() {
         for (UUID id : List.copyOf(active.keySet())) {
+            FlightState state = active.remove(id);
+            if (state == null) {
+                continue;
+            }
+            if (state.countdown != null) {
+                state.countdown.cancel();
+            }
+            if (state.trail != null) {
+                state.trail.cancel();
+            }
             Player player = plugin.getServer().getPlayer(id);
             if (player != null) {
-                cleanup(player);
-            } else {
-                active.remove(id);
+                restoreFlight(player, state);
             }
         }
         for (UUID id : List.copyOf(landing.keySet())) {
-            Player player = plugin.getServer().getPlayer(id);
-            if (player != null) {
-                clearFallImmunity(player);
-            } else {
-                landing.remove(id);
+            FlightState state = landing.remove(id);
+            if (state == null) {
+                continue;
+            }
+            if (state.landingWatch != null) {
+                state.landingWatch.cancel();
+            }
+            if (state.timeout != null) {
+                state.timeout.cancel();
             }
         }
         plugin.game().session().fallImmune().clear();

@@ -45,9 +45,14 @@ public final class DangerZoneManager {
         session.activeZones().add(zone);
 
         int interval = Math.max(1, zoneTier.strikeIntervalTicks());
-        BukkitTask task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> tick(zone, interval), 0L, interval);
+        BukkitTask task = plugin.getServer().getScheduler()
+                .runTaskTimer(plugin, () -> tick(zone), interval, interval);
         zone.task(task);
+        BukkitTask endTask = plugin.getServer().getScheduler()
+                .runTaskLater(plugin, () -> end(zone), durationTicks);
+        zone.endTask(endTask);
 
+        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.2f);
         plugin.messages().send(player, "ability.danger-zone-placed",
                 Placeholder.unparsed("tier", String.valueOf(tier)),
                 Placeholder.unparsed("seconds", String.valueOf(zoneTier.durationSeconds())));
@@ -57,14 +62,13 @@ public final class DangerZoneManager {
         return true;
     }
 
-    private void tick(DangerZone zone, int interval) {
+    private void tick(DangerZone zone) {
         if (plugin.game().state() != GameState.RUNNING) {
             end(zone);
             return;
         }
-        zone.consumeTicks(interval);
-        if (zone.remainingTicks() <= 0) {
-            end(zone);
+        if (!plugin.game().session().activeZones().contains(zone)) {
+            zone.cancel();
             return;
         }
 
@@ -78,6 +82,7 @@ public final class DangerZoneManager {
             int chance = role == Role.RUNNER ? plugin.config().runnerChance() : plugin.config().hunterChance();
             if (ThreadLocalRandom.current().nextInt(100) < chance) {
                 zone.world().strikeLightningEffect(player.getLocation());
+                // Vanilla damage: armor and enchantments reduce this (documented in config/README).
                 player.damage(plugin.config().damageHearts() * 2.0);
                 plugin.game().session().stats().zoneHit();
                 plugin.messages().send(player, "ability.danger-zone-hit");
