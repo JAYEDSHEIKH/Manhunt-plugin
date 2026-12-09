@@ -1,0 +1,123 @@
+package io.github.manhunt.ability;
+
+import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.core.GameState;
+import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Role;
+import io.github.manhunt.util.PluginConfig;
+import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
+
+/** Places and ticks Danger Zones. */
+public final class DangerZoneManager {
+
+    private final ManhuntPlugin plugin;
+
+    public DangerZoneManager(ManhuntPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public boolean place(Player player, int tier) {
+        HuntSession session = plugin.game().session();
+        if (plugin.game().state() != GameState.RUNNING) {
+            plugin.messages().send(player, "ability.not-running");
+            return false;
+        }
+        if (session.activeZones().size() >= plugin.config().maxActiveZones()) {
+            plugin.messages().send(player, "ability.danger-zone-max");
+            return false;
+        }
+
+        Block target = player.getTargetBlockExact(50);
+        Location center = target != null
+                ? target.getLocation().add(0.5, 1.0, 0.5)
+                : player.getLocation().clone();
+
+        PluginConfig.ZoneTier zoneTier = plugin.config().zoneTier(tier);
+        int durationTicks = zoneTier.durationSeconds() * 20;
+        DangerZone zone = new DangerZone(center.getWorld(), center, plugin.config().zoneSize(),
+                plugin.config().zoneVerticalRange(), tier, durationTicks);
+        session.activeZones().add(zone);
+
+        int interval = Math.max(1, zoneTier.strikeIntervalTicks());
+        BukkitTask task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> tick(zone, interval), 0L, interval);
+        zone.task(task);
+
+        plugin.messages().send(player, "ability.danger-zone-placed",
+                Placeholder.unparsed("tier", String.valueOf(tier)),
+                Placeholder.unparsed("seconds", String.valueOf(zoneTier.durationSeconds())));
+        plugin.console().event("Danger Zone T" + tier + " placed by " + player.getName()
+                + " at " + center.getWorld().getName() + " (" + center.getBlockX() + ", "
+                + center.getBlockY() + ", " + center.getBlockZ() + ")");
+        return true;
+    }
+
+    private void tick(DangerZone zone, int interval) {
+        if (plugin.game().state() != GameState.RUNNING) {
+            end(zone);
+            return;
+        }
+        zone.consumeTicks(interval);
+        if (zone.remainingTicks() <= 0) {
+            end(zone);
+            return;
+        }
+
+        drawBorder(zone);
+
+        for (Player player : zone.world().getPlayers()) {
+            if (!plugin.game().isActiveParticipant(player) || !zone.contains(player.getLocation())) {
+                continue;
+            }
+            Role role = plugin.game().session().roleOf(player.getUniqueId());
+            int chance = role == Role.RUNNER ? plugin.config().runnerChance() : plugin.config().hunterChance();
+            if (ThreadLocalRandom.current().nextInt(100) < chance) {
+                zone.world().strikeLightningEffect(player.getLocation());
+                player.damage(plugin.config().damageHearts() * 2.0);
+                plugin.game().session().stats().zoneHit();
+                plugin.messages().send(player, "ability.danger-zone-hit");
+            }
+        }
+    }
+
+    private void drawBorder(DangerZone zone) {
+        Location center = zone.center();
+        double half = zone.size() / 2.0;
+        double y = center.getY();
+        for (double offset = -half; offset <= half; offset += 2.0) {
+            spawn(zone, center.getX() + offset, y, center.getZ() - half);
+            spawn(zone, center.getX() + offset, y, center.getZ() + half);
+            spawn(zone, center.getX() - half, y, center.getZ() + offset);
+            spawn(zone, center.getX() + half, y, center.getZ() + offset);
+        }
+        for (int corner = 0; corner < 4; corner++) {
+            double x = center.getX() + (corner < 2 ? -half : half);
+            double z = center.getZ() + (corner % 2 == 0 ? -half : half);
+            for (double dy = 0; dy <= 4; dy += 2.0) {
+                spawn(zone, x, y + dy, z);
+            }
+        }
+    }
+
+    private void spawn(DangerZone zone, double x, double y, double z) {
+        zone.world().spawnParticle(Particle.END_ROD, x, y, z, 1, 0.0, 0.0, 0.0, 0.0);
+    }
+
+    private void end(DangerZone zone) {
+        zone.cancel();
+        plugin.game().session().activeZones().remove(zone);
+        plugin.console().debug("Danger Zone T" + zone.tier() + " ended");
+    }
+
+    public void shutdown() {
+        for (DangerZone zone : java.util.List.copyOf(plugin.game().session().activeZones())) {
+            zone.cancel();
+        }
+        plugin.game().session().activeZones().clear();
+    }
+}

@@ -1,0 +1,85 @@
+prefix: "<gradient:#ff4d4d:#ffb84d><bold>Manhunt</bold></gradient> <dark_gray>»</dark_gray> "
+
+general:
+  no-permission: "<red>You don't have permission to do that."
+  player-only: "<red>Only players can run that command."
+  unknown-player: "<red>Player not found: <white><name>"
+  reloaded: "<green>Config and messages reloaded."
+
+roles:
+  added: "<green><player> is now a <role>."
+  removed: "<yellow><player> is no longer a <role>."
+  list-header: "<gold><bold>Hunt roster"
+  list-hunters: "<red>Hunters: <white><players>"
+  list-runners: "<aqua>Runners: <white><players>"
+  list-empty: "<gray>none"
+
+hunt:
+  already-running: "<red>A hunt is already running."
+  not-running: "<red>No hunt is running."
+  need-players: "<red>You need at least <white><hunters></white> hunter(s) and <white><runners></white> runner(s) online."
+  countdown-title: "<gold><bold><seconds>"
+  countdown-subtitle: "<gray>Get ready..."
+  begins-title: "<red><bold>THE HUNT BEGINS"
+  begins-subtitle-hunter: "<red>Hunt them down"
+  begins-subtitle-runner: "<aqua>Run"
+  head-start: "<yellow><bold>Head start: <white><seconds>s"
+  head-start-subtitle: "<gray>Hunters are frozen"
+  released-title: "<green><bold>RELEASED"
+  released-subtitle: "<gray>The hunt is on"
+  started: "<green>The hunt has started!"
+  stopped: "<yellow>The hunt was stopped."
+  winner-runners: "<aqua><bold>RUNNERS WIN!"
+  winner-hunters: "<red><bold>HUNTERS WIN!"
+  winner-none: "<gray>Hunt ended with no winner."
+  summary: "<gray>Duration: <white><duration> <dark_gray>| <gray>Winner: <white><winner> <dark_gray>| <gray>Diamonds: <white><diamonds> <dark_gray>| <gray>Zone hits: <white><zonehits>"
+
+status:
+  line: "<gray>State: <white><state> <dark_gray>| <gray>Time: <white><duration> <dark_gray>| <gray>Diamonds: <white><diamonds> <dark_gray>| <gray>Hunters: <white><hunters> <dark_gray>| <gray>Runners: <white><runners>"
+
+compass:
+  name: "<gold><bold>Runner Tracker"
+  lore: "<gray>Right-click to cycle targets"
+  only-hunters: "<red>Only hunters carry a Runner Tracker."
+  tracking: "<gray>Tracking: <white><target> <dark_gray>| <white><distance>m <dark_gray>| <gray><world>"
+  no-signal: "<red>No signal for <white><target>"
+  given: "<green>Tracker given."
+  no-target: "<red>No runners to track."
+
+perk:
+  added: "<green>Perk added: <white><player> <dark_gray>← <white><effect> <gray>(infinite)"
+  removed: "<yellow>Perk removed: <white><player> <dark_gray>← <white><effect>"
+  cleared: "<yellow>All perks cleared for <white><player>."
+  list-header: "<gold><bold>Perks: <white><player>"
+  list-entry: "<gray> - <white><effect> <gray>amplifier <white><amplifier>"
+  list-empty: "<gray>No perks."
+
+ability:
+  name:
+    danger-zone: "<red><bold>Danger Zone Ball <gray>T<tier>"
+    flight: "<aqua><bold>Flight Ball"
+  lore:
+    danger-zone: "<gray>Places a <white><size>×<size></white> lightning zone.<newline><gray>Duration: <white><seconds>s <dark_gray>| <gray>Strike: <white><interval> ticks"
+    flight: "<gray>Grants <white><seconds>s</white> of flight.<newline><gray>Includes a safe landing."
+  milestone: "<gold><bold>MILESTONE! <white><diamonds> diamonds <dark_gray>→ <gold>Danger Zone T<tier>"
+  milestone-subtitle: "<gray>Given to every hunter"
+  danger-zone-placed: "<red><bold>DANGER ZONE! <gray>T<tier> for <white><seconds>s"
+  danger-zone-max: "<red>Maximum active zones reached."
+  danger-zone-ended: "<gray>Danger Zone T<tier> faded."
+  danger-zone-hit: "<red>⚡ You were struck by the Danger Zone!"
+  flight-awarded: "<green><bold>FLIGHT UNLOCKED! <gray>Nether round trip complete"
+  flight-title: "<aqua><bold>FLIGHT"
+  flight-subtitle: "<gray><seconds> seconds"
+  flight-active: "<aqua>Flying: <white><seconds>s"
+  flight-ended: "<gray>Flight ended."
+  already-flying: "<red>You are already flying."
+  not-running: "<red>Abilities can only be used while the hunt is running."
+  ball-given: "<green>Received <white><ability> <gray>T<tier>."
+  inventory-full: "<yellow>Inventory full - ability ball dropped at your feet."
+
+stats:
+  saved: "<gray>Stats saved."
+
+debug:
+  gave: "<green>Gave <white><ability> T<tier> <gray>to <white><player>."
+  unknown-ability: "<red>Unknown ability: <white><ability>"

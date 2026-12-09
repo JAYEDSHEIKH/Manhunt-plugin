@@ -1,0 +1,240 @@
+package io.github.manhunt.compass;
+
+import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.core.GameState;
+import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Role;
+import io.github.manhunt.util.Keys;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.CompassMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
+
+/** Builds, updates and re-gives the hunter compass. */
+public final class CompassManager {
+
+    private final ManhuntPlugin plugin;
+    private BukkitTask updateTask;
+    private int safetyCounter;
+
+    public CompassManager(ManhuntPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void startTask() {
+        if (updateTask != null) {
+            updateTask.cancel();
+        }
+        int period = plugin.config().compassUpdateTicks();
+        updateTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, period, period);
+    }
+
+    private void tick() {
+        HuntSession session = plugin.game().session();
+        GameState state = plugin.game().state();
+        if (state == GameState.RUNNING || state == GameState.HEAD_START) {
+            for (Player hunter : session.onlineHunters(plugin.getServer())) {
+                updateCompass(hunter);
+            }
+            // Remember where every runner was last seen, per dimension.
+            for (Player runner : plugin.getServer().getOnlinePlayers()) {
+                if (session.isRunner(runner.getUniqueId()) && !session.eliminatedRunners().contains(runner.getUniqueId())) {
+                    recordLocation(runner, runner.getWorld(), runner.getLocation());
+                }
+            }
+            safetyCounter++;
+            if (safetyCounter >= 5) {
+                safetyCounter = 0;
+                for (Player hunter : session.onlineHunters(plugin.getServer())) {
+                    ensureCompass(hunter);
+                }
+            }
+        }
+    }
+
+    public ItemStack createCompass() {
+        ItemStack stack = new ItemStack(org.bukkit.Material.COMPASS);
+        stack.editMeta(meta -> {
+            meta.displayName(plugin.messages().raw("compass.name").decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(plugin.messages().raw("compass.lore").decoration(TextDecoration.ITALIC, false)));
+            meta.getPersistentDataContainer().set(Keys.TRACKER, PersistentDataType.BYTE, (byte) 1);
+        });
+        return stack;
+    }
+
+    public boolean isTracker(ItemStack stack) {
+        if (stack == null || stack.getType() != org.bukkit.Material.COMPASS || !stack.hasItemMeta()) {
+            return false;
+        }
+        var meta = stack.getItemMeta();
+        return meta != null && meta.getPersistentDataContainer().has(Keys.TRACKER, PersistentDataType.BYTE);
+    }
+
+    public boolean hasTracker(Player player) {
+        for (ItemStack stack : player.getInventory().getContents()) {
+            if (isTracker(stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void giveCompass(Player player) {
+        if (hasTracker(player)) {
+            return;
+        }
+        ItemStack stack = createCompass();
+        if (player.getInventory().firstEmpty() == -1) {
+            player.getWorld().dropItemNaturally(player.getLocation(), stack);
+        } else {
+            player.getInventory().addItem(stack);
+        }
+    }
+
+    public void ensureCompass(Player player) {
+        if (plugin.game().session().isHunter(player.getUniqueId())) {
+            giveCompass(player);
+        }
+    }
+
+    private void updateCompass(Player hunter) {
+        HuntSession session = plugin.game().session();
+        Player target = resolveTarget(hunter);
+        if (target == null) {
+            hunter.sendActionBar(plugin.messages().raw("compass.no-target"));
+            return;
+        }
+        World hunterWorld = hunter.getWorld();
+        boolean sameWorld = target.getWorld().equals(hunterWorld);
+        Location aim;
+        if (sameWorld) {
+            aim = target.getLocation();
+        } else {
+            aim = session.runnerLastLocation()
+                    .getOrDefault(target.getUniqueId(), java.util.Map.of())
+                    .get(hunterWorld.getUID());
+        }
+        if (aim == null) {
+            hunter.sendActionBar(plugin.messages().raw("compass.no-signal",
+                    Placeholder.unparsed("target", target.getName())));
+            return;
+        }
+
+        int slot = findTrackerSlot(hunter);
+        if (slot < 0) {
+            giveCompass(hunter);
+            slot = findTrackerSlot(hunter);
+            if (slot < 0) {
+                return;
+            }
+        }
+        ItemStack stack = hunter.getInventory().getItem(slot);
+        if (stack != null) {
+            Location lodestone = aim.clone();
+            stack.editMeta(CompassMeta.class, meta -> {
+                meta.setLodestone(lodestone);
+                meta.setLodestoneTracked(false);
+            });
+            hunter.getInventory().setItem(slot, stack);
+        }
+
+        if (plugin.game().state() == GameState.HEAD_START) {
+            return;
+        }
+        if (plugin.config().compassShowDistance() && sameWorld) {
+            int distance = (int) Math.round(Math.sqrt(aim.distanceSquared(hunter.getLocation())));
+            hunter.sendActionBar(plugin.messages().raw("compass.tracking",
+                    Placeholder.unparsed("target", target.getName()),
+                    Placeholder.unparsed("distance", String.valueOf(distance)),
+                    Placeholder.unparsed("world", target.getWorld().getName())));
+        } else {
+            hunter.sendActionBar(plugin.messages().raw("compass.tracking",
+                    Placeholder.unparsed("target", target.getName()),
+                    Placeholder.unparsed("distance", "?"),
+                    Placeholder.unparsed("world", "Last known: " + hunterWorld.getName())));
+        }
+    }
+
+    private int findTrackerSlot(Player player) {
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            if (isTracker(contents[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public Player resolveTarget(Player hunter) {
+        HuntSession session = plugin.game().session();
+        List<Player> runners = session.aliveRunners(plugin.getServer());
+        if (runners.isEmpty()) {
+            return null;
+        }
+        UUID targetId = session.hunterTarget().get(hunter.getUniqueId());
+        if (targetId != null) {
+            for (Player runner : runners) {
+                if (runner.getUniqueId().equals(targetId)) {
+                    return runner;
+                }
+            }
+        }
+        Player first = runners.get(0);
+        session.hunterTarget().put(hunter.getUniqueId(), first.getUniqueId());
+        return first;
+    }
+
+    public void cycleTarget(Player hunter) {
+        HuntSession session = plugin.game().session();
+        List<Player> runners = new ArrayList<>(session.aliveRunners(plugin.getServer()));
+        if (runners.isEmpty()) {
+            plugin.messages().send(hunter, "compass.no-target");
+            return;
+        }
+        UUID current = session.hunterTarget().get(hunter.getUniqueId());
+        int index = 0;
+        for (int i = 0; i < runners.size(); i++) {
+            if (runners.get(i).getUniqueId().equals(current)) {
+                index = (i + 1) % runners.size();
+                break;
+            }
+        }
+        session.hunterTarget().put(hunter.getUniqueId(), runners.get(index).getUniqueId());
+        updateCompass(hunter);
+    }
+
+    public void recordLocation(Player runner, World world, Location location) {
+        if (world == null || location == null) {
+            return;
+        }
+        plugin.game().session().runnerLastLocation()
+                .computeIfAbsent(runner.getUniqueId(), id -> new java.util.HashMap<>())
+                .put(world.getUID(), location.clone());
+    }
+
+    public void removeTrackers() {
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            ItemStack[] contents = player.getInventory().getContents();
+            for (int i = 0; i < contents.length; i++) {
+                if (isTracker(contents[i])) {
+                    player.getInventory().setItem(i, null);
+                }
+            }
+        }
+    }
+
+    public void shutdown() {
+        if (updateTask != null) {
+            updateTask.cancel();
+            updateTask = null;
+        }
+    }
+}

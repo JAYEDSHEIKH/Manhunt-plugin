@@ -1,0 +1,51 @@
+hunt:
+  countdown-seconds: 5
+  head-start-seconds: 30
+  freeze-hunters-during-head-start: true
+  min-hunters: 1
+  min-runners: 1
+
+runners:
+  lives: 1
+  eliminated-gamemode: SPECTATOR
+  disconnect-grace-seconds: 60
+
+compass:
+  update-ticks: 20
+  item-name: "<gold><bold>Runner Tracker"
+  show-distance: true
+  block-moving-to-containers: true
+
+effects:
+  show-particles: false
+  show-icon: true
+
+abilities:
+  danger-zone:
+    item: HEART_OF_THE_SEA
+    count-mode: TEAM_TOTAL        # TEAM_TOTAL (default) or PER_HUNTER (later)
+    diamonds-per-tier: 35
+    max-tier: 3
+    zone-size: 20                 # blocks, square
+    vertical-range: 24
+    chance-percent:
+      runner: 10
+      hunter: 20
+    damage-hearts: 1.0             # applied via Player#damage, so armor reduces it
+    max-active-zones: 3
+    tiers:
+      tier-1: { duration-seconds: 15, strike-interval-ticks: 20 }
+      tier-2: { duration-seconds: 20, strike-interval-ticks: 15 }
+      tier-3: { duration-seconds: 30, strike-interval-ticks: 10 }
+  flight:
+    item: FEATHER
+    duration-seconds: 10
+    repeatable: false
+    fall-immunity-timeout-seconds: 30
+
+logging:
+  debug: false
+  fancy: true                     # box-drawing + symbols; false = plain ASCII
+
+stats:
+  enabled: true

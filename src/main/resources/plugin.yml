@@ -1,0 +1,15 @@
+name: Manhunt
+version: '${version}'
+main: io.github.manhunt.ManhuntPlugin
+api-version: '26.3'
+description: Manhunt with hunter compasses, perks, and ability balls
+authors: [Manhunt]
+prefix: Manhunt
+
+permissions:
+  manhunt.admin:
+    description: Control hunts, roles, effects, and debug tools
+    default: op
+  manhunt.status:
+    description: View hunt status
+    default: true
