@@ -113,7 +113,7 @@ All events live in `io.github.manhunt.api.event` and are normal Bukkit events.
 | Event | Cancellable | Payload |
 |-------|-------------|---------|
 | `HuntStartEvent` | no | `plugin()` |
-| `HuntEndEvent` | no | `winner()`, `durationMillis()`, `session()` |
+| `HuntEndEvent` | no | `winner()`, `durationMillis()`, `diamondsMined()`, `zoneHits()`, `deaths()`, `hunters()`, `runners()`, `roles()` (immutable snapshot) |
 | `RunnerEliminatedEvent` | no | `runnerId()`, `runnerName()`, `reason()` |
 | `AbilityAwardEvent` | no | `player()`, `ability()`, `tier()`, `source()` (`milestone`, `flight`, `admin`) |
 | `AbilityUseEvent` | yes | `player()`, `ability()`, `tier()` |

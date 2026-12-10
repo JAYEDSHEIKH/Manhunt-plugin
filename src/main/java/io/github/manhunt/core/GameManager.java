@@ -367,6 +367,9 @@ public final class GameManager implements Listener {
     }
 
     private void cleanup() {
+        if (plugin.debugCommands() != null) {
+            plugin.debugCommands().restoreScenarioOverrides(); // TODO(remove-debug)
+        }
         plugin.dummies().clear(); // TODO(remove-debug)
         if (headStartTask != null) {
             headStartTask.cancel();

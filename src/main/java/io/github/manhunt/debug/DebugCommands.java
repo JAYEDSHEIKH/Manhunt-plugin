@@ -58,6 +58,7 @@ public final class DebugCommands {
 
     private final ManhuntPlugin plugin;
     private final java.util.Set<BukkitTask> verifyTasks = new java.util.HashSet<>();
+    private final Map<String, Object> scenarioOverrides = new LinkedHashMap<>();
     private boolean verifyAuto;
 
     public DebugCommands(ManhuntPlugin plugin) {
@@ -195,41 +196,72 @@ public final class DebugCommands {
             fail(sender, "debug.players-only", "debug.usage.scenario");
             return 0;
         }
+        restoreScenarioOverrides();
         plugin.dummies().clear();
         if (plugin.game().state() != io.github.manhunt.core.GameState.IDLE) {
             plugin.game().shutdown();
         }
         plugin.game().session().reset();
 
-        plugin.getConfig().set("hunt.countdown-seconds", 3);
-        plugin.getConfig().set("hunt.head-start-seconds", 5);
-        plugin.getConfig().set("abilities.danger-zone.diamonds-per-tier", 3);
+        boolean started = false;
+        try {
+            applyScenarioOverride("hunt.countdown-seconds", 3);
+            applyScenarioOverride("hunt.head-start-seconds", 5);
+            applyScenarioOverride("abilities.danger-zone.diamonds-per-tier", 3);
 
-        HuntSession session = plugin.game().session();
-        switch (name) {
-            case "runner" -> {
-                session.roles().put(player.getUniqueId(), Role.RUNNER);
-                plugin.dummies().spawn(Role.HUNTER, count, player.getLocation());
+            HuntSession session = plugin.game().session();
+            switch (name) {
+                case "runner" -> {
+                    session.roles().put(player.getUniqueId(), Role.RUNNER);
+                    plugin.dummies().spawn(Role.HUNTER, count, player.getLocation());
+                }
+                case "hunter" -> {
+                    session.roles().put(player.getUniqueId(), Role.HUNTER);
+                    plugin.dummies().spawn(Role.RUNNER, count, player.getLocation());
+                }
+                default -> {
+                    session.roles().put(player.getUniqueId(), Role.HUNTER);
+                    plugin.dummies().spawn(Role.RUNNER, 1, player.getLocation());
+                }
             }
-            case "hunter" -> {
-                session.roles().put(player.getUniqueId(), Role.HUNTER);
-                plugin.dummies().spawn(Role.RUNNER, count, player.getLocation());
+
+            if (name.equals("diamonds")) {
+                placeDiamondPatch(player);
+                player.getInventory().addItem(new ItemStack(Material.IRON_PICKAXE));
             }
-            default -> {
-                session.roles().put(player.getUniqueId(), Role.HUNTER);
-                plugin.dummies().spawn(Role.RUNNER, 1, player.getLocation());
+
+            started = plugin.game().start(player);
+        } finally {
+            if (!started) {
+                plugin.dummies().clear();
+                restoreScenarioOverrides();
             }
         }
-
-        if (name.equals("diamonds")) {
-            placeDiamondPatch(player);
-            player.getInventory().addItem(new ItemStack(Material.IRON_PICKAXE));
+        if (!started) {
+            msg(sender, "debug.scenario.failed", placeholder("scenario", name));
+            return 0;
         }
-
-        plugin.game().start(player);
         msg(sender, "debug.scenario.started", placeholder("scenario", name));
         msg(sender, "debug.scenario.check." + name);
         return 1;
+    }
+
+    private void applyScenarioOverride(String path, Object value) {
+        if (!scenarioOverrides.containsKey(path)) {
+            scenarioOverrides.put(path, plugin.getConfig().get(path));
+        }
+        plugin.getConfig().set(path, value);
+    }
+
+    /** Restores config values changed by the last scenario. Safe to call repeatedly. */
+    public void restoreScenarioOverrides() {
+        if (scenarioOverrides.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, Object> entry : scenarioOverrides.entrySet()) {
+            plugin.getConfig().set(entry.getKey(), entry.getValue());
+        }
+        scenarioOverrides.clear();
     }
 
     private void placeDiamondPatch(Player player) {
@@ -251,6 +283,7 @@ public final class DebugCommands {
         }
         plugin.dummies().clear();
         plugin.game().shutdown();
+        restoreScenarioOverrides();
         plugin.reload();
         plugin.game().session().reset();
         msg(sender, "debug.scenario.stopped");

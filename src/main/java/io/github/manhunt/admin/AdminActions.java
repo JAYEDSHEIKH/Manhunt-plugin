@@ -5,6 +5,7 @@ import io.github.manhunt.ability.AbilityType;
 import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.Role;
 import java.util.List;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -76,29 +77,77 @@ public final class AdminActions {
 
     public void giveBall(CommandSender actor, Player target, AbilityType type, int tier) {
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
-        if (!giveItem(target, plugin.abilityItems().create(type, clamped))) {
+        Delivery delivery = giveItem(target, plugin.abilityItems().create(type, clamped));
+        if (!delivery.delivered()) {
             audit(actor, "item " + type.id() + " T" + clamped + " failed", target.getName());
             return;
         }
         plugin.getServer().getPluginManager().callEvent(
                 new io.github.manhunt.api.event.AbilityAwardEvent(plugin, target, type, clamped, "admin"));
-        audit(actor, "item " + type.id() + " T" + clamped, target.getName());
+        audit(actor, "item " + type.id() + " T" + clamped
+                + (delivery.dropped() ? " dropped" : ""), target.getName());
+        if (delivery.dropped()) {
+            plugin.messages().send(actor, "ability.inventory-full-sender",
+                    Placeholder.unparsed("player", target.getName()),
+                    Placeholder.unparsed("ability", type.display()),
+                    Placeholder.unparsed("tier", String.valueOf(clamped)));
+        }
+    }
+
+    private record Delivery(boolean delivered, boolean dropped) {
     }
 
     /** Adds the item, dropping owner-bound leftovers so a full inventory never loses the ball. */
-    private boolean giveItem(Player player, ItemStack stack) {
+    private Delivery giveItem(Player player, ItemStack stack) {
         var leftover = player.getInventory().addItem(stack);
         if (leftover.isEmpty()) {
-            return true;
+            return new Delivery(true, false);
         }
+        boolean duringHunt = plugin.game().isHuntActive();
         boolean delivered = false;
         for (ItemStack remaining : leftover.values()) {
-            Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
-            item.setOwner(player.getUniqueId());
-            item.setPickupDelay(0);
-            delivered = true;
+            Item item = dropOwnerBound(player, remaining);
+            if (item != null) {
+                delivered = true;
+                retryReturn(player, item, duringHunt);
+            }
         }
-        return delivered;
+        if (delivered) {
+            plugin.messages().send(player, "ability.inventory-full");
+        }
+        return new Delivery(delivered, delivered);
+    }
+
+    private Item dropOwnerBound(Player player, ItemStack stack) {
+        Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);
+        item.setOwner(player.getUniqueId());
+        item.setPickupDelay(0);
+        return item;
+    }
+
+    private void retryReturn(Player player, Item item, boolean duringHunt) {
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline() || !item.isValid()) {
+                return;
+            }
+            if (duringHunt && !plugin.game().isHuntActive()) {
+                return;
+            }
+            if (player.getInventory().firstEmpty() == -1) {
+                return;
+            }
+            ItemStack stack = item.getItemStack().clone();
+            item.remove();
+            var leftover = player.getInventory().addItem(stack);
+            if (leftover.isEmpty()) {
+                plugin.messages().send(player, "ability.inventory-returned");
+                return;
+            }
+            for (ItemStack remaining : leftover.values()) {
+                dropOwnerBound(player, remaining);
+            }
+            plugin.messages().send(player, "ability.inventory-full");
+        }, 100L);
     }
 
     public void giveKit(CommandSender actor, Player target, int tier) {

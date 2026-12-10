@@ -53,10 +53,16 @@ public final class StatsManager {
     /** Per-player counters used by PlaceholderAPI (%manhunt_wins%, %manhunt_deaths%). */
     private void recordPlayers(GameManager.Winner winner, HuntSession session) {
         for (java.util.Map.Entry<UUID, Integer> entry : session.stats().deaths().entrySet()) {
+            if (isDummy(entry.getKey())) {
+                continue;
+            }
             String base = "players." + entry.getKey() + ".deaths";
             data.set(base, data.getInt(base, 0) + entry.getValue());
         }
         for (java.util.Map.Entry<UUID, Role> entry : session.roles().entrySet()) {
+            if (isDummy(entry.getKey())) {
+                continue;
+            }
             String base = "players." + entry.getKey();
             data.set(base + ".hunts", data.getInt(base + ".hunts", 0) + 1);
             boolean won = (winner == GameManager.Winner.RUNNERS && entry.getValue() == Role.RUNNER)
@@ -65,6 +71,10 @@ public final class StatsManager {
                 data.set(base + ".wins", data.getInt(base + ".wins", 0) + 1);
             }
         }
+    }
+
+    private boolean isDummy(UUID id) {
+        return plugin.dummies() != null && plugin.dummies().isDummy(id);
     }
 
     public int wins(UUID playerId) {

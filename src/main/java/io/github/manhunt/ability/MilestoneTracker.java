@@ -64,11 +64,14 @@ public final class MilestoneTracker implements Listener {
             int tier = Math.min(milestone / perTier, maxTier);
             List<Player> hunters = session.onlineHunters(plugin.getServer()).stream()
                     .filter(plugin.game()::isActiveParticipant).toList();
+            int awarded = 0;
             for (Player hunter : hunters) {
-                give(hunter, AbilityType.DANGER_ZONE, tier);
+                if (give(hunter, AbilityType.DANGER_ZONE, tier)) {
+                    awarded++;
+                }
             }
             plugin.console().milestone("Milestone " + milestone + "/" + milestone + " diamonds -> Danger Zone T"
-                    + tier + " given to " + hunters.size() + " hunter(s)");
+                    + tier + " given to " + awarded + " hunter(s)");
             for (Player online : plugin.getServer().getOnlinePlayers()) {
                 if (plugin.game().isParticipant(online)) {
                     online.sendMessage(plugin.messages().prefixed("ability.milestone",
@@ -89,26 +92,40 @@ public final class MilestoneTracker implements Listener {
 
     // TODO(remove-debug)
     public void debugSetDiamonds(int value) {
-        plugin.game().session().setDiamonds(value);
+        HuntSession session = plugin.game().session();
+        session.setDiamonds(value);
         awardMilestones();
+        int perTier = plugin.config().diamondsPerTier();
+        session.setNextDiamondMilestone(((session.diamondsMined() / perTier) + 1) * perTier);
         plugin.hud().updateDiamondProgress();
     }
 
-    private void give(Player player, AbilityType type, int tier) {
+    private boolean give(Player player, AbilityType type, int tier) {
+        ItemStack stack = plugin.abilityItems().create(type, tier);
+        boolean delivered = false;
+        var leftover = player.getInventory().addItem(stack);
+        if (leftover.isEmpty()) {
+            delivered = true;
+        } else {
+            for (ItemStack remaining : leftover.values()) {
+                Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
+                item.setOwner(player.getUniqueId());
+                item.setPickupDelay(0);
+                delivered = true;
+            }
+            if (delivered) {
+                plugin.messages().send(player, "ability.inventory-full");
+            }
+        }
+        if (!delivered) {
+            return false;
+        }
         plugin.getServer().getPluginManager().callEvent(new io.github.manhunt.api.event.AbilityAwardEvent(
                 plugin, player, type, tier, type == AbilityType.FLIGHT ? "flight" : "milestone"));
-        ItemStack stack = plugin.abilityItems().create(type, tier);
-        if (player.getInventory().firstEmpty() == -1) {
-            Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);
-            item.setOwner(player.getUniqueId());
-            item.setPickupDelay(0);
-            plugin.messages().send(player, "ability.inventory-full");
-        } else {
-            player.getInventory().addItem(stack);
-        }
         plugin.messages().send(player, "ability.ball-given",
                 Placeholder.unparsed("ability", type.display()),
                 Placeholder.unparsed("tier", String.valueOf(tier)));
+        return true;
     }
 
     @EventHandler

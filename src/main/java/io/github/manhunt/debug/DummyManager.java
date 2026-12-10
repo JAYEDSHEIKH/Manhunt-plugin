@@ -6,9 +6,11 @@ import io.github.manhunt.core.Role;
 import io.github.manhunt.util.Keys;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
@@ -81,6 +83,7 @@ public final class DummyManager implements Listener {
 
     private final ManhuntPlugin plugin;
     private final Map<UUID, Dummy> dummies = new LinkedHashMap<>();
+    private final Set<UUID> knownDummyIds = new HashSet<>();
     private BukkitTask retargetTask;
     private int counter;
 
@@ -111,6 +114,11 @@ public final class DummyManager implements Listener {
         return dummies.isEmpty();
     }
 
+    /** True for spawned dummies and for dummies already removed during this server run. */
+    public boolean isDummy(UUID id) {
+        return knownDummyIds.contains(id);
+    }
+
     public List<Zombie> spawn(Role role, int count, Location base) {
         List<Zombie> result = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -130,6 +138,7 @@ public final class DummyManager implements Listener {
             team(role).addEntity(zombie);
 
             UUID id = zombie.getUniqueId();
+            knownDummyIds.add(id);
             dummies.put(id, new Dummy(id, role, name));
             plugin.game().session().roles().put(id, role);
             if (role == Role.RUNNER) {

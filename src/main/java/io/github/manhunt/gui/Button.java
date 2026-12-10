@@ -11,6 +11,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 public record Button(ItemStack item, Consumer<GuiClick> action) {
 
     public static Button of(Material material, Component name, List<Component> lore, Consumer<GuiClick> action) {
+        if (material == null || !material.isItem()) {
+            throw new IllegalArgumentException("Material " + material + " is not an item and cannot be used as a button");
+        }
         ItemStack stack = new ItemStack(material);
         stack.editMeta(meta -> {
             meta.displayName(name.decoration(TextDecoration.ITALIC, false));

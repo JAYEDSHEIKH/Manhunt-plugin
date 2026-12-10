@@ -82,6 +82,8 @@ ability:
   not-running: "<red>Abilities can only be used while the hunt is running."
   ball-given: "<green>Received <white><ability> <gray>T<tier>."
   inventory-full: "<yellow>Inventory full - ability ball dropped at your feet."
+  inventory-full-sender: "<yellow><player>'s inventory is full - <ability> T<tier> was dropped at their feet."
+  inventory-returned: "<green>Space freed up - the dropped ability ball was returned to your inventory."
 
 stats:
   saved: "<gray>Stats saved."
@@ -285,6 +287,7 @@ debug:
 
   scenario:
     started: "<green>Scenario <white><scenario> started."
+    failed: "<red>Scenario <white><scenario> could not start; dummies and config overrides were restored."
     stopped: "<yellow>Scenario stopped; dummies, overrides and hunt state cleared."
     check:
       runner: "<gold>Check: <gray>head-start freeze/release, runner HUD, zone hits on hunter bots, and runner death → hunters win."
@@ -441,6 +444,15 @@ gui:
     logs-off: "<gray><bold>Debug logging OFF"
     enable: "<dark_red><bold>Toggle debug commands"
     enable-lore: "<gray>Current: <white><state>"
+    open-disabled-lore: "<red>Debug commands are disabled; open to enable them."
+    status-enabled: "<green><bold>Debug commands enabled"
+    status-disabled: "<red><bold>Debug commands disabled"
+    status-lore-enabled: "<gray>Every debug action is available."
+    status-lore-disabled: "<gray>Only the enable toggle works."
+    status-lore-hint: "<gray>Use the toggle below to enable them."
+    action-disabled-lore: "<red>Disabled - enable debug commands first."
+    toggle-on-lore: "<gray>Click to enable debug commands."
+    toggle-off-lore: "<gray>Click to disable debug commands."
     scenario-runner: "<gray>Scenario: runner"
     scenario-hunter: "<gray>Scenario: hunter"
     scenario-portal: "<gray>Scenario: portal"

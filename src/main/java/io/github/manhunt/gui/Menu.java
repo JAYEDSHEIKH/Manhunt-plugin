@@ -3,7 +3,9 @@ package io.github.manhunt.gui;
 import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.util.Keys;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -22,6 +24,7 @@ public class Menu {
     private boolean liveRefresh;
     private Menu parent;
     private final Map<Integer, Button> buttons = new HashMap<>();
+    private final Set<Integer> warnedSlots = new HashSet<>();
     private MenuHolder holder;
     private Inventory inventory;
     private Player viewer;
@@ -120,6 +123,12 @@ public class Menu {
     }
 
     public void set(int slot, Button button) {
+        int size = rows * 9;
+        if (slot < 0 || slot >= size) {
+            plugin.console().warn("Menu '" + id + "': slot " + slot + " is outside 0.." + (size - 1)
+                    + ", ignoring it");
+            return;
+        }
         if (button == null) {
             buttons.remove(slot);
             if (inventory != null) {
@@ -127,10 +136,19 @@ public class Menu {
             }
             return;
         }
+        Button previous = buttons.get(slot);
+        if (previous != null && previous != button && !isFiller(previous) && warnedSlots.add(slot)) {
+            plugin.console().warn("Menu '" + id + "': replacing the button at slot " + slot
+                    + " - check the layout");
+        }
         buttons.put(slot, button);
         if (inventory != null) {
             inventory.setItem(slot, tag(button.item()));
         }
+    }
+
+    private boolean isFiller(Button button) {
+        return button.action() == null && button.item().isSimilar(plugin.guiConfig().fillerButton().item());
     }
 
     public Button get(int slot) {

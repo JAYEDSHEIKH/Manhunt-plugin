@@ -61,6 +61,14 @@ public final class FlightManager {
 
     // TODO(remove-debug)
     public boolean debugUse(Player player, int seconds) {
+        if (plugin.game().state() != GameState.RUNNING) {
+            plugin.messages().send(player, "ability.not-running");
+            return false;
+        }
+        if (!plugin.game().session().isHunter(player.getUniqueId()) || !plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.hunters-only");
+            return false;
+        }
         if (active.containsKey(player.getUniqueId()) || landing.containsKey(player.getUniqueId())) {
             plugin.messages().send(player, "ability.already-flying");
             return false;

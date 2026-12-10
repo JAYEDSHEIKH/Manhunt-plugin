@@ -32,18 +32,29 @@ public final class DebugGuiExtension implements GuiExtension {
         if (viewer == null || !viewer.hasPermission("manhunt.debug")) {
             return;
         }
-        main.set(34, Button.of(Material.REDSTONE_TORCH, text("gui.debug.title"),
-                List.of(text("gui.debug.enable-lore", Placeholder.unparsed("state",
-                        String.valueOf(plugin.config().debugCommandsEnabled())))),
+        boolean enabled = plugin.config().debugCommandsEnabled();
+        List<Component> lore = enabled
+                ? List.of(text("gui.debug.enable-lore", Placeholder.unparsed("state", "true")))
+                : List.of(text("gui.debug.enable-lore", Placeholder.unparsed("state", "false")),
+                        text("gui.debug.open-disabled-lore"));
+        main.set(34, Button.of(Material.REDSTONE_TORCH, text("gui.debug.title"), lore,
                 click -> plugin.menus().open(click.player(), debugMenu())));
     }
 
     public Menu debugMenu() {
         Menu menu = new Menu(plugin, "debug", 6, "manhunt.debug");
         menu.content(view -> {
+            boolean enabled = plugin.config().debugCommandsEnabled();
+            view.set(4, Button.of(enabled ? Material.LIME_DYE : Material.RED_DYE,
+                    text(enabled ? "gui.debug.status-enabled" : "gui.debug.status-disabled"),
+                    enabled
+                            ? List.of(text("gui.debug.status-lore-enabled"))
+                            : List.of(text("gui.debug.status-lore-disabled"),
+                                    text("gui.debug.status-lore-hint")),
+                    null));
             view.set(10, dispatch(Material.CROSSBOW, "gui.debug.scenario-runner", "scenario runner"));
             view.set(11, dispatch(Material.BOW, "gui.debug.scenario-hunter", "scenario hunter"));
-            view.set(12, dispatch(Material.NETHER_PORTAL, "gui.debug.scenario-portal", "scenario portal"));
+            view.set(12, dispatch(Material.ENDER_EYE, "gui.debug.scenario-portal", "scenario portal"));
             view.set(13, dispatch(Material.DIAMOND_ORE, "gui.debug.scenario-diamonds", "scenario diamonds"));
             view.set(14, dispatch(Material.FEATHER, "gui.debug.scenario-flight", "scenario flight"));
             view.set(15, dispatch(Material.BARRIER, "gui.debug.scenario-stop", "scenario stop"));
@@ -57,8 +68,11 @@ public final class DebugGuiExtension implements GuiExtension {
             view.set(34, dispatch(Material.GLOWSTONE_DUST, "gui.debug.logs-on", "logs debug on"));
             view.set(35, dispatch(Material.GUNPOWDER, "gui.debug.logs-off", "logs debug off"));
             view.set(40, Button.of(Material.REDSTONE, text("gui.debug.enable",
-                    Placeholder.unparsed("state", String.valueOf(plugin.config().debugCommandsEnabled()))),
-                    List.of(), click -> {
+                    Placeholder.unparsed("state", String.valueOf(enabled))),
+                    List.of(text("gui.debug.enable-lore", Placeholder.unparsed("state",
+                                    String.valueOf(enabled))),
+                            text(enabled ? "gui.debug.toggle-off-lore" : "gui.debug.toggle-on-lore")),
+                    click -> {
                         plugin.getConfig().set("debug.commands-enabled",
                                 !plugin.config().debugCommandsEnabled());
                         plugin.saveConfigPreservingComments();
@@ -69,7 +83,14 @@ public final class DebugGuiExtension implements GuiExtension {
     }
 
     private Button dispatch(Material material, String labelKey, String command) {
-        return Button.of(material, text(labelKey), List.of(), click ->
-                click.player().performCommand("manhunt debug " + command));
+        boolean enabled = plugin.config().debugCommandsEnabled();
+        List<Component> lore = enabled ? List.of() : List.of(text("gui.debug.action-disabled-lore"));
+        return Button.of(material, text(labelKey), lore, click -> {
+            if (!plugin.config().debugCommandsEnabled()) {
+                plugin.messages().send(click.player(), "debug.disabled");
+                return;
+            }
+            click.player().performCommand("manhunt debug " + command);
+        });
     }
 }

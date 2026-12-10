@@ -39,11 +39,11 @@ public final class PluginConfig {
     }
 
     public int minHunters() {
-        return clamp(cfg().getInt("hunt.min-hunters", 1), 0, 100);
+        return clamp(cfg().getInt("hunt.min-hunters", 1), 1, 100);
     }
 
     public int minRunners() {
-        return clamp(cfg().getInt("hunt.min-runners", 1), 0, 100);
+        return clamp(cfg().getInt("hunt.min-runners", 1), 1, 100);
     }
 
     // runners
