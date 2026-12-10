@@ -10,6 +10,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
@@ -122,12 +123,17 @@ public final class CompassListener implements Listener {
         if (!plugin.compass().isTracker(moving)) {
             return;
         }
-        if (!(clicked.getHolder() instanceof Player)) {
+        Inventory top = event.getView().getTopInventory();
+        boolean containerOnTop = top.getType() != InventoryType.CRAFTING;
+        if (containerOnTop && clicked.equals(top)) {
             event.setCancelled(true);
             return;
         }
-        boolean containerOnTop = !(event.getView().getTopInventory().getHolder() instanceof Player);
         if (containerOnTop && event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+            event.setCancelled(true);
+            return;
+        }
+        if (containerOnTop && event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
             event.setCancelled(true);
         }
     }
@@ -137,7 +143,12 @@ public final class CompassListener implements Listener {
         if (!plugin.config().blockMovingToContainers()) {
             return;
         }
-        if (event.getView().getTopInventory().getHolder() instanceof Player) {
+        Inventory top = event.getView().getTopInventory();
+        if (top.getType() == InventoryType.CRAFTING) {
+            return;
+        }
+        boolean touchesTop = event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize());
+        if (!touchesTop) {
             return;
         }
         if (plugin.compass().isTracker(event.getOldCursor())) {

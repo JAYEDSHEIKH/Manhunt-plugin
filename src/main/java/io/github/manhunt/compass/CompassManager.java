@@ -27,6 +27,7 @@ public final class CompassManager {
     private final ManhuntPlugin plugin;
     /** runner -> (world id -> last portal-exit location in that world) */
     private final Map<UUID, Map<UUID, Location>> portalLocations = new HashMap<>();
+    private final java.util.Set<UUID> awaitingPickup = new java.util.HashSet<>();
     private BukkitTask updateTask;
     private int safetyCounter;
 
@@ -94,12 +95,23 @@ public final class CompassManager {
 
     public void giveCompass(Player player) {
         if (hasTracker(player)) {
+            awaitingPickup.remove(player.getUniqueId());
             return;
         }
         ItemStack stack = createCompass();
+        if (player.getInventory().firstEmpty() == -1) {
+            // Drop at most one compass while the player has no room; retry once they do.
+            if (awaitingPickup.add(player.getUniqueId())) {
+                dropFor(player, stack);
+            }
+            return;
+        }
+        awaitingPickup.remove(player.getUniqueId());
         var leftover = player.getInventory().addItem(stack);
         for (ItemStack remaining : leftover.values()) {
-            dropFor(player, remaining);
+            if (awaitingPickup.add(player.getUniqueId())) {
+                dropFor(player, remaining);
+            }
         }
     }
 
@@ -316,6 +328,7 @@ public final class CompassManager {
     }
 
     public void removeTrackers() {
+        awaitingPickup.clear();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             ItemStack[] contents = player.getInventory().getContents();
             for (int i = 0; i < contents.length; i++) {

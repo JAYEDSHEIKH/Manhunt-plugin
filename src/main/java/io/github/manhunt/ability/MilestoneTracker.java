@@ -88,13 +88,6 @@ public final class MilestoneTracker implements Listener {
     }
 
     // TODO(remove-debug)
-    public void debugAddDiamonds(int amount) {
-        plugin.game().session().addDiamonds(amount);
-        awardMilestones();
-        plugin.hud().updateDiamondProgress();
-    }
-
-    // TODO(remove-debug)
     public void debugSetDiamonds(int value) {
         plugin.game().session().setDiamonds(value);
         awardMilestones();

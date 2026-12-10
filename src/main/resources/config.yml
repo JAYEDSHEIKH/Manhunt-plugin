@@ -12,7 +12,6 @@ runners:
 
 compass:
   update-ticks: 20
-  item-name: "<gold><bold>Runner Tracker"
   show-distance: true
   block-moving-to-containers: true
 

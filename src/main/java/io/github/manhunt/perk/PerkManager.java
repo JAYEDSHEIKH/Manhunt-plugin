@@ -103,6 +103,10 @@ public final class PerkManager {
             plugin.console().debug("Skipped perk apply for offline player " + player.getName());
             return;
         }
+        if (!plugin.game().isHuntActive()) {
+            plugin.console().debug("Skipped perk apply for " + player.getName() + " (no active hunt)");
+            return;
+        }
         if (player.isDead()) {
             // Respawn reapplies the perks.
             plugin.console().debug("Skipped perk apply for dead player " + player.getName());

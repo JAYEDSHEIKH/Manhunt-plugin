@@ -154,14 +154,19 @@ public final class DebugCommands {
 
     private int start(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
-        plugin.game().debugStart(sender);
+        if (!plugin.game().debugStart(sender)) {
+            return 0;
+        }
         msg(sender, "debug.start");
         return 1;
     }
 
     private int win(CommandContext<CommandSourceStack> ctx, GameManager.Winner winner) {
         CommandSender sender = ctx.getSource().getSender();
-        plugin.game().endHunt(winner);
+        if (!plugin.game().endHunt(winner)) {
+            msg(sender, "hunt.not-running");
+            return 0;
+        }
         msg(sender, "debug.win", placeholder("winner", winner.name()));
         return 1;
     }
@@ -225,13 +230,18 @@ public final class DebugCommands {
     }
 
     private int diamonds(CommandContext<CommandSourceStack> ctx, boolean add) {
-        int n = IntegerArgumentType.getInteger(ctx, "n");
-        if (add) {
-            plugin.milestones().debugAddDiamonds(n);
-        } else {
-            plugin.milestones().debugSetDiamonds(n);
+        int requested = IntegerArgumentType.getInteger(ctx, "n");
+        int cap = Math.max(1, plugin.config().maxTier() * plugin.config().diamondsPerTier());
+        int effective = Math.min(requested, cap);
+        int total = add
+                ? Math.min(plugin.game().session().diamondsMined() + effective, cap)
+                : effective;
+        plugin.milestones().debugSetDiamonds(total);
+        CommandSender sender = ctx.getSource().getSender();
+        if (requested > cap) {
+            msg(sender, "debug.diamonds-capped", placeholder("cap", String.valueOf(cap)));
         }
-        msg(ctx.getSource().getSender(), "debug.diamonds",
+        msg(sender, "debug.diamonds",
                 placeholder("total", String.valueOf(plugin.game().session().diamondsMined())));
         return 1;
     }
@@ -315,6 +325,10 @@ public final class DebugCommands {
         CommandSender sender = ctx.getSource().getSender();
         if (location == null) {
             msg(sender, "general.player-only");
+            return 0;
+        }
+        if (plugin.game().state() != io.github.manhunt.core.GameState.RUNNING) {
+            msg(sender, "ability.not-running");
             return 0;
         }
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));

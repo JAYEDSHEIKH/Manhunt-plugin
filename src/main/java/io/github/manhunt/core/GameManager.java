@@ -59,7 +59,7 @@ public final class GameManager implements Listener {
         return state;
     }
 
-    private boolean isHuntActive() {
+    public boolean isHuntActive() {
         return state == GameState.COUNTDOWN || state == GameState.HEAD_START || state == GameState.RUNNING;
     }
 
@@ -106,6 +106,8 @@ public final class GameManager implements Listener {
                 } else {
                     session.runnerLives().putIfAbsent(player.getUniqueId(), plugin.config().runnerLives());
                     removeTracker(player);
+                    plugin.hud().hideFor(player);
+                    plugin.flight().cleanup(player);
                 }
             }
             plugin.messages().send(sender, "roles.added",
@@ -126,6 +128,8 @@ public final class GameManager implements Listener {
             session.runnerLives().remove(player.getUniqueId());
             if (role == Role.HUNTER) {
                 removeTracker(player);
+                plugin.hud().hideFor(player);
+                plugin.flight().cleanup(player);
             }
             restoreSavedGameMode(player);
             plugin.messages().send(sender, "roles.removed",
@@ -233,15 +237,16 @@ public final class GameManager implements Listener {
     }
 
     /** Starts a hunt without countdown/head start or minimum-player validation. */
-    public void debugStart(CommandSender sender) { // TODO(remove-debug)
+    public boolean debugStart(CommandSender sender) { // TODO(remove-debug)
         if (state != GameState.IDLE) {
             plugin.messages().send(sender, "hunt.already-running");
-            return;
+            return false;
         }
         beginHunt(sender);
         plugin.startSequence().shutdown();
         beginHeadStart();
         beginRunning();
+        return true;
     }
 
     public void beginHeadStart() {
@@ -317,9 +322,9 @@ public final class GameManager implements Listener {
         endHunt(Winner.NONE);
     }
 
-    public void endHunt(Winner winner) {
+    public boolean endHunt(Winner winner) {
         if (state == GameState.IDLE || state == GameState.ENDED) {
-            return;
+            return false;
         }
         long duration = System.currentTimeMillis() - session.startedAtMillis();
         setState(GameState.ENDED);
@@ -348,6 +353,7 @@ public final class GameManager implements Listener {
 
         cleanup();
         setState(GameState.IDLE);
+        return true;
     }
 
     private void cleanup() {

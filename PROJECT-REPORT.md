@@ -1,5 +1,7 @@
 # Manhunt Plugin — Full Project Report
 
+> Note: this report describes the **Beta 3** release. The current `dev-beta-3` branch additionally contains temporary developer commands under `/manhunt debug` (permission `manhunt.debug`, disabled by default with `debug.commands-enabled`).
+
 _Last updated: 10 December 2026 · Version 0.1.0-beta.3_
 
 ## 1. Overview

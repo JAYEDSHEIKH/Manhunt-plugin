@@ -102,6 +102,7 @@ debug:
     fall: "<gray>Fall immune: <white><players>"
     perks: "<gray>Perks: <white><perks>"
   diamonds: "<green>Diamond total is now <white><total> <gray>(milestone logic ran)."
+  diamonds-capped: "<yellow>Debug diamond value capped at <white><cap> <gray>to avoid a server stall."
   nether: "<green>Nether state <white><flag> <gray>set for <white><player>."
   zone:
     placed: "<red>Debug zone T<tier> placed at <white><location>."

@@ -32,10 +32,15 @@ Set `online-mode=false` on the test server only so you can join with two clients
 | `effect give <players> <effect> [amplifier]` | `manhunt.admin` |
 | `effect clear <players> [effect]` | `manhunt.admin` |
 | `effect list [player]` | `manhunt.admin` |
-| `debug give <ability> <player> [tier]` | `manhunt.admin` |
 | `reload` | `manhunt.admin` |
 | `compass` | hunters |
 | `status` | `manhunt.status` |
+
+### Developer debug commands (temporary)
+
+Enable them with `debug.commands-enabled: true` in `config.yml` and **restart** the server. They require `manhunt.debug` (default: op), separate from `manhunt.admin`. They live under `/manhunt debug` (or `/mh debug`) and are not shown in the `/` command list.
+
+`give`, `start`, `win`, `reset`, `state`, `diamonds`, `nether`, `zone`, `zone-sim`, `flight`, `compass info/strip`, `perks reapply`, `cleanup-check`, `fx start`, `logs test/debug`, `stats dump/reset`.
 
 ## Configuration
 

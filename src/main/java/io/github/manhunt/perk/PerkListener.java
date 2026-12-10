@@ -8,6 +8,7 @@ import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 /** Reapplies and protects perks across death, respawn, join and milk. */
 public final class PerkListener implements Listener {
@@ -72,8 +73,14 @@ public final class PerkListener implements Listener {
             return;
         }
         // Reapply instead of cancelling so a stronger vanilla effect is not made permanent.
+        PotionEffectType reapplyType = old == null ? null : old.getType();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (!player.isOnline()) {
+            if (!player.isOnline() || !plugin.game().isHuntActive()) {
+                return;
+            }
+            if (reapplyType == null
+                    ? !plugin.perks().hasAnyPerk(player)
+                    : !plugin.perks().hasPerk(player, reapplyType)) {
                 return;
             }
             plugin.perks().applyPerks(player);

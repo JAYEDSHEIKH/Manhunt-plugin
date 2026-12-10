@@ -39,11 +39,11 @@ public final class PluginConfig {
     }
 
     public int minHunters() {
-        return cfg().getInt("hunt.min-hunters", 1);
+        return clamp(cfg().getInt("hunt.min-hunters", 1), 0, 100);
     }
 
     public int minRunners() {
-        return cfg().getInt("hunt.min-runners", 1);
+        return clamp(cfg().getInt("hunt.min-runners", 1), 0, 100);
     }
 
     // runners
@@ -68,10 +68,6 @@ public final class PluginConfig {
     // compass
     public int compassUpdateTicks() {
         return clamp(cfg().getInt("compass.update-ticks", 20), 1, 1200);
-    }
-
-    public String compassItemName() {
-        return cfg().getString("compass.item-name", "<gold><bold>Runner Tracker");
     }
 
     public boolean compassShowDistance() {
@@ -122,6 +118,10 @@ public final class PluginConfig {
 
     public double damageHearts() {
         double value = cfg().getDouble("abilities.danger-zone.damage-hearts", 1.0);
+        if (!Double.isFinite(value)) {
+            warn("Invalid damage-hearts (NaN/infinite), using 1.0");
+            return 1.0;
+        }
         return Math.max(0.0, Math.min(100.0, value));
     }
 
