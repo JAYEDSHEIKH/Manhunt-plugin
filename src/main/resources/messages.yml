@@ -36,6 +36,7 @@ hunt:
 
 status:
   line: "<gray>State: <white><state> <dark_gray>| <gray>Time: <white><duration> <dark_gray>| <gray>Diamonds: <white><diamonds> <dark_gray>| <gray>Hunters: <white><hunters> <dark_gray>| <gray>Runners: <white><runners>"
+  debug: "<gray>Debug commands: <white><enabled> <dark_gray>| <gray>Your manhunt.debug permission: <white><permission>"
 
 compass:
   name: "<gold><bold>Runner Tracker"

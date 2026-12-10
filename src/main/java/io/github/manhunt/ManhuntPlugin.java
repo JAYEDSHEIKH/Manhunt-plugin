@@ -42,6 +42,11 @@ public final class ManhuntPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // TODO(remove-debug)
+        if (!getConfig().contains("debug.commands-enabled")) {
+            getConfig().set("debug.commands-enabled", false);
+            saveConfig();
+        }
         config = new PluginConfig(this);
         messages = new Messages(this);
         messages.load();
@@ -76,6 +81,8 @@ public final class ManhuntPlugin extends JavaPlugin {
             console.warn("DEBUG COMMANDS ENABLED - do not run this on production!");
             console.warn("Set debug.commands-enabled: false in config.yml to disable.");
             console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        } else { // TODO(remove-debug)
+            console.info("Debug commands disabled (debug.commands-enabled=false).");
         }
     }
 

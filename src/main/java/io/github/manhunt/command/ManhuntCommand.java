@@ -185,6 +185,10 @@ public final class ManhuntCommand {
                 Placeholder.unparsed("diamonds", String.valueOf(session.diamondsMined())),
                 Placeholder.unparsed("hunters", String.valueOf(plugin.game().countRole(Role.HUNTER))),
                 Placeholder.unparsed("runners", String.valueOf(plugin.game().countRole(Role.RUNNER))));
+        // TODO(remove-debug)
+        plugin.messages().send(ctx.getSource().getSender(), "status.debug",
+                Placeholder.unparsed("enabled", String.valueOf(plugin.config().debugCommandsEnabled())),
+                Placeholder.unparsed("permission", String.valueOf(ctx.getSource().getSender().hasPermission("manhunt.debug"))));
         return 1;
     }
 
