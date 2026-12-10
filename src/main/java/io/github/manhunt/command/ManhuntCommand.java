@@ -59,7 +59,12 @@ public final class ManhuntCommand {
             return 1;
         })));
         if (debug != null) {
-            debug.attach(root); // TODO(remove-debug)
+            try {
+                debug.attach(root); // TODO(remove-debug)
+            } catch (RuntimeException ex) {
+                // TODO(remove-debug)
+                plugin.console().error("Debug command registration failed: " + ex);
+            }
         }
         return root.build();
     }

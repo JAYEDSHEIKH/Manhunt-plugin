@@ -89,6 +89,7 @@ public final class DebugCommands {
                 .then(Commands.literal("dump").executes(this::statsDump))
                 .then(Commands.literal("reset").executes(this::statsReset)));
         root.then(debug);
+        plugin.console().info("Debug command subtree attached (permission: manhunt.debug).");
     }
 
     // ------------------------------------------------------------------ give
