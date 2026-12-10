@@ -9,59 +9,113 @@ import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.ability.AbilityType;
 import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Participant;
 import io.github.manhunt.core.Role;
-import io.github.manhunt.perk.Perk;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
- * Temporary developer test commands. Everything here is registered only when
- * debug.commands-enabled is true, and the whole package can be deleted later.
+ * Temporary developer test commands. Registered always under /manhunt debug
+ * (permission manhunt.debug) but every command checks debug.commands-enabled
+ * at execution time. Everything here can be deleted later.
  */
 public final class DebugCommands {
 
+    private static final Map<String, List<String>> HELP = new LinkedHashMap<>();
+
+    static {
+        HELP.put("scenarios", List.of("scenario-runner", "scenario-hunter", "scenario-portal",
+                "scenario-diamonds", "scenario-flight", "scenario-stop"));
+        HELP.put("game", List.of("start", "win-runners", "win-hunters", "reset", "state",
+                "dummy-spawn", "dummy-tp", "dummy-list", "dummy-clear"));
+        HELP.put("items", List.of("give-danger-zone", "give-flight", "give-compass", "give-kit",
+                "zone", "zone-clear", "zone-sim", "flight"));
+        HELP.put("checks", List.of("verify", "verify-auto-on", "verify-auto-off", "compass-info"));
+        HELP.put("tools", List.of("stats-dump", "stats-reset", "logs-debug-on", "logs-debug-off"));
+        HELP.put("tips", List.of("tip-nether", "tip-kill", "tip-gamemode"));
+    }
+
     private final ManhuntPlugin plugin;
+    private final java.util.Set<BukkitTask> verifyTasks = new java.util.HashSet<>();
+    private boolean verifyAuto;
 
     public DebugCommands(ManhuntPlugin plugin) {
         this.plugin = plugin;
     }
 
-    public static DebugCommands createIfEnabled(ManhuntPlugin plugin) {
-        return plugin.config().debugCommandsEnabled() ? new DebugCommands(plugin) : null;
-    }
+    // ------------------------------------------------------------------ tree
 
     public void attach(LiteralArgumentBuilder<CommandSourceStack> root) {
         LiteralArgumentBuilder<CommandSourceStack> debug = Commands.literal("debug")
-                .requires(src -> src.getSender().hasPermission("manhunt.debug"));
+                .requires(src -> src.getSender().hasPermission("manhunt.debug"))
+                .executes(ctx -> help(ctx, null));
+        debug.then(Commands.literal("help")
+                .executes(ctx -> help(ctx, null))
+                .then(Commands.argument("group", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            HELP.keySet().forEach(builder::suggest);
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> help(ctx, StringArgumentType.getString(ctx, "group")))));
+        debug.then(Commands.literal("scenario")
+                .executes(ctx -> help(ctx, "scenarios"))
+                .then(Commands.literal("runner")
+                        .executes(ctx -> scenario(ctx, "runner", 2))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 10))
+                                .executes(ctx -> scenario(ctx, "runner", IntegerArgumentType.getInteger(ctx, "count")))))
+                .then(Commands.literal("hunter")
+                        .executes(ctx -> scenario(ctx, "hunter", 2))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 10))
+                                .executes(ctx -> scenario(ctx, "hunter", IntegerArgumentType.getInteger(ctx, "count")))))
+                .then(Commands.literal("portal").executes(ctx -> scenario(ctx, "portal", 1)))
+                .then(Commands.literal("diamonds").executes(ctx -> scenario(ctx, "diamonds", 1)))
+                .then(Commands.literal("flight").executes(ctx -> scenario(ctx, "flight", 1)))
+                .then(Commands.literal("stop").executes(this::scenarioStop)));
+        debug.then(dummyNode());
         debug.then(giveNode());
+        debug.then(Commands.literal("state").executes(this::state));
         debug.then(Commands.literal("start").executes(this::start));
         debug.then(Commands.literal("win")
                 .then(Commands.literal("runners").executes(ctx -> win(ctx, GameManager.Winner.RUNNERS)))
                 .then(Commands.literal("hunters").executes(ctx -> win(ctx, GameManager.Winner.HUNTERS))));
         debug.then(Commands.literal("reset").executes(this::reset));
-        debug.then(Commands.literal("state").executes(this::state));
-        debug.then(diamondsNode());
-        debug.then(netherNode());
         debug.then(zoneNode());
         debug.then(Commands.literal("zone-sim")
                 .then(Commands.argument("runs", IntegerArgumentType.integer(1, 1_000_000))
                         .executes(this::zoneSim)));
+        debug.then(Commands.literal("verify")
+                .executes(ctx -> verify(ctx.getSource().getSender(), false))
+                .then(Commands.literal("auto")
+                        .then(Commands.literal("on").executes(ctx -> verifyAuto(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> verifyAuto(ctx, false)))));
+        debug.then(Commands.literal("stats")
+                .then(Commands.literal("dump").executes(this::statsDump))
+                .then(Commands.literal("reset").executes(this::statsReset)));
+        debug.then(Commands.literal("logs")
+                .then(Commands.literal("debug")
+                        .then(Commands.literal("on").executes(ctx -> logsDebug(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> logsDebug(ctx, false)))));
         debug.then(Commands.literal("flight")
                 .then(Commands.argument("player", ArgumentTypes.player())
                         .executes(ctx -> flight(ctx, plugin.config().flightDurationSeconds()))
@@ -69,30 +123,282 @@ public final class DebugCommands {
                                 .executes(ctx -> flight(ctx, IntegerArgumentType.getInteger(ctx, "seconds"))))));
         debug.then(Commands.literal("compass")
                 .then(Commands.literal("info")
-                        .then(Commands.argument("hunter", ArgumentTypes.player()).executes(this::compassInfo)))
-                .then(Commands.literal("strip")
-                        .then(Commands.argument("player", ArgumentTypes.player()).executes(this::compassStrip))));
-        debug.then(Commands.literal("perks")
-                .then(Commands.literal("reapply")
-                        .then(Commands.argument("player", ArgumentTypes.player()).executes(this::perksReapply))));
-        debug.then(Commands.literal("cleanup-check").executes(this::cleanupCheck));
-        debug.then(Commands.literal("fx")
-                .then(Commands.literal("start")
-                        .executes(this::fxStartSelf)
-                        .then(Commands.argument("player", ArgumentTypes.player()).executes(this::fxStart))));
-        debug.then(Commands.literal("logs")
-                .then(Commands.literal("test").executes(this::logsTest))
-                .then(Commands.literal("debug")
-                        .then(Commands.literal("on").executes(ctx -> logsDebug(ctx, true)))
-                        .then(Commands.literal("off").executes(ctx -> logsDebug(ctx, false)))));
-        debug.then(Commands.literal("stats")
-                .then(Commands.literal("dump").executes(this::statsDump))
-                .then(Commands.literal("reset").executes(this::statsReset)));
+                        .then(Commands.argument("hunter", ArgumentTypes.player()).executes(this::compassInfo))));
         root.then(debug);
-        plugin.console().info("Debug command subtree attached (permission: manhunt.debug).");
     }
 
-    // ------------------------------------------------------------------ give
+    // ------------------------------------------------------------------ help
+
+    private int help(CommandContext<CommandSourceStack> ctx, String group) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!plugin.config().debugCommandsEnabled()) {
+            msg(sender, "debug.disabled");
+        }
+        if (group == null) {
+            sendHelpLine(sender, "debug.help.title");
+            for (String name : HELP.keySet()) {
+                sendHelpLine(sender, "debug.help.group",
+                        placeholder("group", name),
+                        placeholder("label", plugin.messages().string("debug.help.groups." + name + ".label")),
+                        placeholder("description", plugin.messages().string("debug.help.groups." + name + ".description")));
+            }
+            sendHelpLine(sender, "debug.help.hint");
+            return 1;
+        }
+        if (!HELP.containsKey(group)) {
+            fail(sender, "debug.help.unknown-group", "debug.usage.help",
+                    placeholder("group", group));
+            return 0;
+        }
+        sendHelpLine(sender, "debug.help.group-title",
+                placeholder("label", plugin.messages().string("debug.help.groups." + group + ".label")),
+                placeholder("description", plugin.messages().string("debug.help.groups." + group + ".description")));
+        for (String id : HELP.get(group)) {
+            String command = plugin.messages().string("debug.help.entries." + id + ".command");
+            boolean runnable = plugin.messages().getBoolean("debug.help.entries." + id + ".run", false);
+            sendHelpLine(sender, runnable ? "debug.help.entry-run" : "debug.help.entry",
+                    placeholder("command", command),
+                    placeholder("usage", plugin.messages().string("debug.help.entries." + id + ".usage")),
+                    placeholder("description", plugin.messages().string("debug.help.entries." + id + ".description")));
+        }
+        return 1;
+    }
+
+    private void sendHelpLine(CommandSender sender, String key, TagResolver... resolvers) {
+        Component component = plugin.messages().raw(key, resolvers);
+        if (sender instanceof Player) {
+            sender.sendMessage(component);
+        } else {
+            sender.sendMessage(PlainTextComponentSerializer.plainText().serialize(component));
+        }
+    }
+
+    // ------------------------------------------------------------------ scenarios
+
+    private int scenario(CommandContext<CommandSourceStack> ctx, String name, int count) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        if (!(sender instanceof Player player)) {
+            fail(sender, "debug.players-only", "debug.usage.scenario");
+            return 0;
+        }
+        plugin.dummies().clear();
+        if (plugin.game().state() != io.github.manhunt.core.GameState.IDLE) {
+            plugin.game().shutdown();
+        }
+        plugin.game().session().reset();
+
+        plugin.getConfig().set("hunt.countdown-seconds", 3);
+        plugin.getConfig().set("hunt.head-start-seconds", 5);
+        plugin.getConfig().set("abilities.danger-zone.diamonds-per-tier", 3);
+
+        HuntSession session = plugin.game().session();
+        switch (name) {
+            case "runner" -> {
+                session.roles().put(player.getUniqueId(), Role.RUNNER);
+                plugin.dummies().spawn(Role.HUNTER, count, player.getLocation());
+            }
+            case "hunter" -> {
+                session.roles().put(player.getUniqueId(), Role.HUNTER);
+                plugin.dummies().spawn(Role.RUNNER, count, player.getLocation());
+            }
+            default -> {
+                session.roles().put(player.getUniqueId(), Role.HUNTER);
+                plugin.dummies().spawn(Role.RUNNER, 1, player.getLocation());
+            }
+        }
+
+        if (name.equals("diamonds")) {
+            placeDiamondPatch(player);
+            player.getInventory().addItem(new ItemStack(Material.IRON_PICKAXE));
+        }
+
+        plugin.game().start(player);
+        msg(sender, "debug.scenario.started", placeholder("scenario", name));
+        msg(sender, "debug.scenario.check." + name);
+        return 1;
+    }
+
+    private void placeDiamondPatch(Player player) {
+        Block target = player.getTargetBlockExact(10);
+        Location base = target != null ? target.getLocation() : player.getLocation().clone()
+                .add(player.getLocation().getDirection().multiply(4));
+        World world = base.getWorld();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 2; dy++) {
+                world.getBlockAt(base.getBlockX() + dx, base.getBlockY() + dy, base.getBlockZ()).setType(Material.DIAMOND_ORE);
+            }
+        }
+    }
+
+    private int scenarioStop(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        plugin.dummies().clear();
+        plugin.game().shutdown();
+        plugin.reload();
+        plugin.game().session().reset();
+        msg(sender, "debug.scenario.stopped");
+        return 1;
+    }
+
+    // ------------------------------------------------------------------ dummies
+
+    private LiteralArgumentBuilder<CommandSourceStack> dummyNode() {
+        return Commands.literal("dummy")
+                .then(Commands.literal("spawn")
+                        .then(Commands.literal("hunter")
+                                .executes(ctx -> spawnDummies(ctx, Role.HUNTER, 1))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 20))
+                                        .executes(ctx -> spawnDummies(ctx, Role.HUNTER,
+                                                IntegerArgumentType.getInteger(ctx, "count")))))
+                        .then(Commands.literal("runner")
+                                .executes(ctx -> spawnDummies(ctx, Role.RUNNER, 1))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 20))
+                                        .executes(ctx -> spawnDummies(ctx, Role.RUNNER,
+                                                IntegerArgumentType.getInteger(ctx, "count"))))))
+                .then(tpNode())
+                .then(Commands.literal("list").executes(this::listDummies))
+                .then(Commands.literal("clear").executes(this::clearDummies));
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> tpNode() {
+        LiteralArgumentBuilder<CommandSourceStack> tp = Commands.literal("tp");
+        var allNode = Commands.literal("all");
+        addDimensionNodes(allNode, null, true);
+        tp.then(allNode);
+        var indexNode = Commands.argument("index", IntegerArgumentType.integer(1, 1000));
+        addDimensionNodes(indexNode, "index", false);
+        tp.then(indexNode);
+        return tp;
+    }
+
+    private void addDimensionNodes(com.mojang.brigadier.builder.ArgumentBuilder<CommandSourceStack, ?> parent,
+                                   String indexArgument, boolean all) {
+        parent.then(Commands.literal("here")
+                .executes(ctx -> tpDummies(ctx, indexArgument, all, "here")));
+        for (String dimension : List.of("overworld", "nether", "end")) {
+            parent.then(Commands.literal(dimension)
+                    .executes(ctx -> tpDummies(ctx, indexArgument, all, dimension)));
+        }
+    }
+
+    private int spawnDummies(CommandContext<CommandSourceStack> ctx, Role role, int count) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        Location base = sender instanceof Player player
+                ? player.getLocation()
+                : plugin.getServer().getWorlds().get(0).getSpawnLocation();
+        int spawned = plugin.dummies().spawn(role, count, base).size();
+        msg(sender, "debug.dummy.spawned",
+                placeholder("count", String.valueOf(spawned)),
+                placeholder("role", role.name()));
+        return spawned;
+    }
+
+    private int tpDummies(CommandContext<CommandSourceStack> ctx, String indexArgument, boolean all, String dimension) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        Location target;
+        if (dimension.equals("here")) {
+            if (!(sender instanceof Player player)) {
+                fail(sender, "debug.players-only", "debug.usage.dummy");
+                return 0;
+            }
+            target = player.getLocation();
+        } else {
+            World world = worldFor(dimension);
+            if (world == null) {
+                fail(sender, "debug.dummy.missing-world", "debug.usage.dummy",
+                        placeholder("dimension", dimension));
+                return 0;
+            }
+            target = world.getSpawnLocation();
+        }
+        List<DummyManager.Dummy> targets = new ArrayList<>();
+        List<DummyManager.Dummy> allDummies = new ArrayList<>(plugin.dummies().dummies());
+        if (all) {
+            targets.addAll(allDummies);
+        } else if (indexArgument != null) {
+            int index = IntegerArgumentType.getInteger(ctx, indexArgument);
+            if (index < 1 || index > allDummies.size()) {
+                fail(sender, "debug.dummy.missing", "debug.usage.dummy",
+                        placeholder("index", String.valueOf(index)));
+                return 0;
+            }
+            targets.add(allDummies.get(index - 1));
+        }
+        if (targets.isEmpty()) {
+            msg(sender, "debug.dummy.none");
+            return 0;
+        }
+        for (DummyManager.Dummy dummy : targets) {
+            plugin.dummies().teleport(dummy, target);
+            msg(sender, "debug.dummy.teleported",
+                    placeholder("name", dummy.name()),
+                    placeholder("dimension", dimension));
+        }
+        return targets.size();
+    }
+
+    private World worldFor(String dimension) {
+        World.Environment environment = switch (dimension) {
+            case "nether" -> World.Environment.NETHER;
+            case "end" -> World.Environment.THE_END;
+            default -> World.Environment.NORMAL;
+        };
+        for (World world : plugin.getServer().getWorlds()) {
+            if (world.getEnvironment() == environment) {
+                return world;
+            }
+        }
+        return null;
+    }
+
+    private int listDummies(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        if (plugin.dummies().isEmpty()) {
+            msg(sender, "debug.dummy.none");
+            return 1;
+        }
+        msg(sender, "debug.dummy.list-header");
+        for (DummyManager.Dummy dummy : plugin.dummies().dummies()) {
+            Participant participant = plugin.participants().resolve(dummy.id());
+            Location location = participant == null ? null : participant.location();
+            msg(sender, "debug.dummy.list-entry",
+                    placeholder("name", dummy.name()),
+                    placeholder("role", dummy.role().name()),
+                    placeholder("world", location == null ? "?" : location.getWorld().getName()),
+                    placeholder("x", location == null ? "?" : String.valueOf(location.getBlockX())),
+                    placeholder("y", location == null ? "?" : String.valueOf(location.getBlockY())),
+                    placeholder("z", location == null ? "?" : String.valueOf(location.getBlockZ())),
+                    placeholder("id", dummy.id().toString().substring(0, 8)));
+        }
+        return 1;
+    }
+
+    private int clearDummies(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        plugin.dummies().clear();
+        msg(sender, "debug.dummy.cleared");
+        return 1;
+    }
+
+    // ------------------------------------------------------------------ items
 
     private LiteralArgumentBuilder<CommandSourceStack> giveNode() {
         return Commands.literal("give")
@@ -101,6 +407,7 @@ public final class DebugCommands {
                             builder.suggest("danger_zone");
                             builder.suggest("flight");
                             builder.suggest("compass");
+                            builder.suggest("kit");
                             return builder.buildFuture();
                         })
                         .then(Commands.argument("players", ArgumentTypes.players())
@@ -110,33 +417,40 @@ public final class DebugCommands {
     }
 
     private int give(CommandContext<CommandSourceStack> ctx, int tier) throws CommandSyntaxException {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         String id = StringArgumentType.getString(ctx, "ability");
         List<Player> players = players(ctx, "players");
-        CommandSender sender = ctx.getSource().getSender();
         if (players.isEmpty()) {
-            msg(sender, "debug.no-player");
+            fail(sender, "debug.no-player", "debug.usage.give");
             return 0;
         }
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
-        if (id.equalsIgnoreCase("compass")) {
-            for (Player player : players) {
+        for (Player player : players) {
+            if (id.equalsIgnoreCase("compass")) {
                 plugin.compass().giveCompass(player);
                 msg(sender, "debug.give-compass", placeholder("player", player.getName()));
+            } else if (id.equalsIgnoreCase("kit")) {
+                plugin.compass().giveCompass(player);
+                for (AbilityType type : AbilityType.values()) {
+                    giveItem(player, plugin.abilityItems().create(type, clamped));
+                }
+                msg(sender, "debug.give-kit", placeholder("player", player.getName()));
+            } else {
+                AbilityType type = AbilityType.fromId(id);
+                if (type == null) {
+                    fail(sender, "debug.unknown-ability", "debug.usage.give",
+                            placeholder("ability", id));
+                    return 0;
+                }
+                giveItem(player, plugin.abilityItems().create(type, clamped));
+                msg(sender, "debug.give",
+                        placeholder("ability", type.display()),
+                        placeholder("tier", String.valueOf(clamped)),
+                        placeholder("player", player.getName()));
             }
-            return players.size();
-        }
-        AbilityType type = AbilityType.fromId(id);
-        if (type == null) {
-            msg(sender, "debug.unknown-ability", placeholder("ability", id));
-            return 0;
-        }
-        for (Player player : players) {
-            giveItem(player, plugin.abilityItems().create(type, clamped));
-            msg(sender, "debug.give",
-                    placeholder("ability", type.display()),
-                    placeholder("tier", String.valueOf(clamped)),
-                    placeholder("player", player.getName()));
-            plugin.console().event("Debug give: " + type.id() + " T" + clamped + " -> " + player.getName());
         }
         return players.size();
     }
@@ -144,17 +458,22 @@ public final class DebugCommands {
     private void giveItem(Player player, ItemStack stack) {
         var leftover = player.getInventory().addItem(stack);
         for (ItemStack remaining : leftover.values()) {
-            Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
+            var item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
             item.setOwner(player.getUniqueId());
             item.setPickupDelay(0);
         }
     }
 
-    // ------------------------------------------------------------------ flow
+    // ------------------------------------------------------------------ game flow
 
     private int start(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         if (!plugin.game().debugStart(sender)) {
+            msg(sender, "debug.usage-line",
+                    placeholder("usage", plugin.messages().string("debug.usage.start")));
             return 0;
         }
         msg(sender, "debug.start");
@@ -163,8 +482,11 @@ public final class DebugCommands {
 
     private int win(CommandContext<CommandSourceStack> ctx, GameManager.Winner winner) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         if (!plugin.game().endHunt(winner)) {
-            msg(sender, "hunt.not-running");
+            fail(sender, "hunt.not-running", "debug.usage.win");
             return 0;
         }
         msg(sender, "debug.win", placeholder("winner", winner.name()));
@@ -173,6 +495,9 @@ public final class DebugCommands {
 
     private int reset(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         plugin.game().shutdown();
         msg(sender, "debug.reset");
         return 1;
@@ -180,6 +505,9 @@ public final class DebugCommands {
 
     private int state(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         HuntSession session = plugin.game().session();
         String state = plugin.game().state().name();
         String roles = session.roles().entrySet().stream()
@@ -200,6 +528,9 @@ public final class DebugCommands {
                         .map(perk -> effectName(perk.type()) + " " + (perk.amplifier() + 1))
                         .collect(Collectors.joining("/")))
                 .collect(Collectors.joining(", "));
+        String dummies = plugin.dummies().dummies().stream()
+                .map(dummy -> dummy.name() + "(" + dummy.role() + ")")
+                .collect(Collectors.joining(", "));
 
         report(sender, "debug.state.header", "Hunt state: " + state, placeholder("state", state));
         report(sender, "debug.state.roles", "Roles: " + orNone(roles), placeholder("roles", orNone(roles)));
@@ -214,92 +545,18 @@ public final class DebugCommands {
         report(sender, "debug.state.zones", "Active zones: " + orNone(zones), placeholder("zones", orNone(zones)));
         report(sender, "debug.state.fall", "Fall immune: " + orNone(fall), placeholder("players", orNone(fall)));
         report(sender, "debug.state.perks", "Perks: " + orNone(perks), placeholder("perks", orNone(perks)));
+        report(sender, "debug.state.dummies", "Dummies: " + orNone(dummies), placeholder("dummies", orNone(dummies)));
         return 1;
     }
 
-    // ------------------------------------------------------------------ milestones
-
-    private LiteralArgumentBuilder<CommandSourceStack> diamondsNode() {
-        return Commands.literal("diamonds")
-                .then(Commands.literal("add")
-                        .then(Commands.argument("n", IntegerArgumentType.integer(0, 1_000_000))
-                                .executes(ctx -> diamonds(ctx, true))))
-                .then(Commands.literal("set")
-                        .then(Commands.argument("n", IntegerArgumentType.integer(0, 1_000_000))
-                                .executes(ctx -> diamonds(ctx, false))));
-    }
-
-    private int diamonds(CommandContext<CommandSourceStack> ctx, boolean add) {
-        int requested = IntegerArgumentType.getInteger(ctx, "n");
-        int cap = Math.max(1, plugin.config().maxTier() * plugin.config().diamondsPerTier());
-        int effective = Math.min(requested, cap);
-        int total = add
-                ? Math.min(plugin.game().session().diamondsMined() + effective, cap)
-                : effective;
-        plugin.milestones().debugSetDiamonds(total);
-        CommandSender sender = ctx.getSource().getSender();
-        if (requested > cap) {
-            msg(sender, "debug.diamonds-capped", placeholder("cap", String.valueOf(cap)));
-        }
-        msg(sender, "debug.diamonds",
-                placeholder("total", String.valueOf(plugin.game().session().diamondsMined())));
-        return 1;
-    }
-
-    private LiteralArgumentBuilder<CommandSourceStack> netherNode() {
-        return Commands.literal("nether")
-                .then(Commands.literal("all")
-                        .then(netherFlagNode("visited", null))
-                        .then(netherFlagNode("returned", null)))
-                .then(Commands.argument("player", ArgumentTypes.player())
-                        .then(netherFlagNode("visited", "player"))
-                        .then(netherFlagNode("returned", "player")));
-    }
-
-    private LiteralArgumentBuilder<CommandSourceStack> netherFlagNode(String flag, String playerArgument) {
-        return Commands.literal(flag).executes(ctx -> {
-            List<Player> targets = new ArrayList<>();
-            if (playerArgument == null) {
-                targets.addAll(plugin.game().session().onlineHunters(plugin.getServer()));
-            } else {
-                Player player = single(ctx, playerArgument);
-                if (player == null) {
-                    return 0;
-                }
-                targets.add(player);
-            }
-            CommandSender sender = ctx.getSource().getSender();
-            if (targets.isEmpty()) {
-                msg(sender, "debug.no-player");
-                return 0;
-            }
-            for (Player player : targets) {
-                UUID id = player.getUniqueId();
-                plugin.game().session().huntersVisitedNether().add(id);
-                if (flag.equals("returned")) {
-                    plugin.game().session().huntersReturnedFromNether().add(id);
-                }
-                msg(sender, "debug.nether",
-                        placeholder("player", player.getName()),
-                        placeholder("flag", flag));
-            }
-            plugin.milestones().checkFlight();
-            return targets.size();
-        });
-    }
-
-    // ------------------------------------------------------------------ abilities
+    // ------------------------------------------------------------------ zone
 
     private LiteralArgumentBuilder<CommandSourceStack> zoneNode() {
         return Commands.literal("zone")
                 .executes(ctx -> placeZone(ctx, 1, senderLocation(ctx)))
                 .then(Commands.literal("here")
                         .executes(ctx -> placeZone(ctx, 1, senderLocation(ctx))))
-                .then(Commands.literal("clear").executes(ctx -> {
-                    plugin.dangerZones().shutdown();
-                    msg(ctx.getSource().getSender(), "debug.zone.cleared");
-                    return 1;
-                }))
+                .then(Commands.literal("clear").executes(this::zoneClear))
                 .then(Commands.argument("tier", IntegerArgumentType.integer(1, 10))
                         .executes(ctx -> placeZone(ctx, IntegerArgumentType.getInteger(ctx, "tier"),
                                 senderLocation(ctx)))
@@ -309,44 +566,57 @@ public final class DebugCommands {
                         .then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("y", IntegerArgumentType.integer())
                                         .then(Commands.argument("z", IntegerArgumentType.integer())
-                                                .executes(ctx -> {
-                                                    Location location = new Location(
-                                                            senderWorld(ctx),
-                                                            IntegerArgumentType.getInteger(ctx, "x"),
-                                                            IntegerArgumentType.getInteger(ctx, "y"),
-                                                            IntegerArgumentType.getInteger(ctx, "z"));
-                                                    return placeZone(ctx,
-                                                            IntegerArgumentType.getInteger(ctx, "tier"),
-                                                            location);
-                                                })))));
+                                                .executes(ctx -> placeZone(ctx,
+                                                        IntegerArgumentType.getInteger(ctx, "tier"),
+                                                        new Location(senderWorld(ctx),
+                                                                IntegerArgumentType.getInteger(ctx, "x"),
+                                                                IntegerArgumentType.getInteger(ctx, "y"),
+                                                                IntegerArgumentType.getInteger(ctx, "z"))))))));
     }
 
     private int placeZone(CommandContext<CommandSourceStack> ctx, int tier, Location location) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         if (location == null) {
-            msg(sender, "general.player-only");
+            fail(sender, "debug.players-only", "debug.usage.zone");
             return 0;
         }
         if (plugin.game().state() != io.github.manhunt.core.GameState.RUNNING) {
-            msg(sender, "ability.not-running");
+            fail(sender, "ability.not-running", "debug.usage.zone");
             return 0;
         }
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
         if (!plugin.dangerZones().debugPlace(location, clamped)) {
-            msg(sender, "debug.zone.max");
+            fail(sender, "debug.zone.max", "debug.usage.zone");
             return 0;
         }
         msg(sender, "debug.zone.placed",
                 placeholder("tier", String.valueOf(clamped)),
-                placeholder("location", location.getBlockX() + ", " + location.getBlockY() + ", " + location.getBlockZ()
-                        + " (" + location.getWorld().getName() + ")"));
+                placeholder("location", location.getBlockX() + ", " + location.getBlockY() + ", "
+                        + location.getBlockZ() + " (" + location.getWorld().getName() + ")"));
+        return 1;
+    }
+
+    private int zoneClear(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        plugin.dangerZones().shutdown();
+        msg(sender, "debug.zone.cleared");
         return 1;
     }
 
     private int zoneSim(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         int runs = IntegerArgumentType.getInteger(ctx, "runs");
         int[] hits = plugin.dangerZones().simulateHits(runs);
-        msg(ctx.getSource().getSender(), "debug.zone-sim",
+        msg(sender, "debug.zone-sim",
                 placeholder("runs", String.valueOf(runs)),
                 placeholder("runner", String.valueOf(hits[0])),
                 placeholder("runner-rate", rate(hits[0], runs)),
@@ -356,93 +626,168 @@ public final class DebugCommands {
     }
 
     private int flight(CommandContext<CommandSourceStack> ctx, int seconds) throws CommandSyntaxException {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         Player player = single(ctx, "player");
         if (player == null) {
             return 0;
         }
         plugin.flight().debugUse(player, seconds);
-        msg(ctx.getSource().getSender(), "debug.flight",
+        msg(sender, "debug.flight",
                 placeholder("player", player.getName()),
                 placeholder("seconds", String.valueOf(seconds)));
         return 1;
     }
 
-    // ------------------------------------------------------------------ compass / perks
-
     private int compassInfo(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         Player hunter = single(ctx, "hunter");
         if (hunter == null) {
             return 0;
         }
-        Player target = plugin.compass().resolveTarget(hunter);
+        Participant target = plugin.compass().resolveTarget(hunter);
         if (target == null) {
-            msg(ctx.getSource().getSender(), "compass.no-target");
+            msg(sender, "compass.no-target");
             return 0;
         }
-        boolean live = target.getWorld().equals(hunter.getWorld());
-        Location lastKnown = plugin.compass().lastKnownLocation(target, hunter.getWorld());
-        Location aim = live ? target.getLocation() : lastKnown;
+        boolean live = target.world().equals(hunter.getWorld());
+        Location lastKnown = plugin.compass().lastKnownLocation(target.uuid(), hunter.getWorld());
+        Location aim = live ? target.location() : lastKnown;
         String mode = live ? "live" : (lastKnown == null ? "none" : "last-known");
         String world = aim == null ? hunter.getWorld().getName() : aim.getWorld().getName();
         String distance = live
-                ? String.valueOf(Math.round(Math.sqrt(target.getLocation().distanceSquared(hunter.getLocation()))))
+                ? String.valueOf(Math.round(Math.sqrt(target.location().distanceSquared(hunter.getLocation()))))
                 : "?";
-        msg(ctx.getSource().getSender(), "debug.compass.info",
-                placeholder("target", target.getName()),
+        msg(sender, "debug.compass.info",
+                placeholder("target", target.displayName()),
                 placeholder("mode", mode),
                 placeholder("world", world),
                 placeholder("distance", distance));
         return 1;
     }
 
-    private int compassStrip(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Player player = single(ctx, "player");
-        if (player == null) {
+    // ------------------------------------------------------------------ verify
+
+    private int verify(CommandSender sender, boolean compact) {
+        if (!enabled(sender)) {
             return 0;
         }
-        int removed = plugin.compass().stripTrackers(player);
-        msg(ctx.getSource().getSender(), "debug.compass.stripped",
-                placeholder("player", player.getName()),
-                placeholder("count", String.valueOf(removed)));
-        return 1;
-    }
+        List<String[]> failures = new ArrayList<>();
+        checkRule(sender, "compass", compassFailure(), compact, failures);
+        checkRule(sender, "leftovers", leftoversFailure(), compact, failures);
+        checkRule(sender, "perks", perksFailure(), compact, failures);
 
-    private int perksReapply(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Player player = single(ctx, "player");
-        if (player == null) {
-            return 0;
+        if (compact) {
+            if (failures.isEmpty()) {
+                msg(sender, "debug.verify.auto-pass");
+            } else {
+                for (String[] failure : failures) {
+                    msg(sender, "debug.verify.fail",
+                            placeholder("rule", failure[0]), placeholder("details", failure[1]));
+                }
+            }
+        } else if (failures.isEmpty()) {
+            msg(sender, "debug.verify.summary-pass");
         }
-        plugin.perks().applyPerks(player);
-        msg(ctx.getSource().getSender(), "debug.perks-reapplied",
-                placeholder("player", player.getName()));
-        return 1;
+        plugin.console().info("verify: " + (failures.isEmpty()
+                ? "PASS"
+                : "FAIL " + failures.stream().map(f -> f[0] + "=" + f[1]).collect(Collectors.joining("; "))));
+        return failures.isEmpty() ? 3 : 0;
     }
 
-    // ------------------------------------------------------------------ tools
+    private void checkRule(CommandSender sender, String ruleId, String failure,
+                           boolean compact, List<String[]> failures) {
+        String rule = plugin.messages().string("debug.verify.rule." + ruleId);
+        if (failure == null) {
+            if (!compact) {
+                msg(sender, "debug.verify.pass", placeholder("rule", rule));
+            }
+        } else {
+            failures.add(new String[]{rule, failure});
+            if (!compact) {
+                msg(sender, "debug.verify.fail",
+                        placeholder("rule", rule), placeholder("details", failure));
+            }
+        }
+    }
 
-    private int cleanupCheck(CommandContext<CommandSourceStack> ctx) {
-        CommandSender sender = ctx.getSource().getSender();
-        plugin.messages().send(sender, "debug.cleanup.header");
+    private String compassFailure() {
+        HuntSession session = plugin.game().session();
+        List<String> failures = new ArrayList<>();
+        if (plugin.game().isHuntActive()) {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                if (session.isHunter(player.getUniqueId())) {
+                    int count = plugin.compass().trackerCount(player);
+                    if (count != 1) {
+                        failures.add(player.getName() + "=" + count);
+                    }
+                }
+            }
+        } else {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                int count = plugin.compass().trackerCount(player);
+                if (count != 0) {
+                    failures.add(player.getName() + "=" + count);
+                }
+            }
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private String leftoversFailure() {
+        if (!plugin.game().state().equals(io.github.manhunt.core.GameState.IDLE)) {
+            return null;
+        }
+        List<String> failures = new ArrayList<>();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            int compass = plugin.compass().trackerCount(player);
             int balls = countBalls(player);
-            String effects = plugin.perks().debugApplied(player.getUniqueId()).stream()
-                    .map(this::effectName).collect(Collectors.joining(", "));
-            boolean bossBar = plugin.hud().isBossBarShown(player);
-            boolean flight = plugin.flight().hasFlightState(player.getUniqueId());
-            plugin.messages().send(sender, "debug.cleanup.player",
-                    placeholder("player", player.getName()),
-                    placeholder("compass", String.valueOf(compass)),
-                    placeholder("balls", String.valueOf(balls)),
-                    placeholder("effects", effects.isEmpty() ? "none" : effects),
-                    placeholder("bossbar", String.valueOf(bossBar)),
-                    placeholder("flight", String.valueOf(flight)));
-            plugin.console().info("cleanup-check " + player.getName() + ": compass=" + compass
-                    + " balls=" + balls + " effects=" + (effects.isEmpty() ? "none" : effects)
-                    + " bossbar=" + bossBar + " flight=" + flight);
+            if (balls > 0) {
+                failures.add(player.getName() + " balls=" + balls);
+            }
+            var effects = plugin.perks().debugApplied(player.getUniqueId());
+            if (!effects.isEmpty()) {
+                failures.add(player.getName() + " effects=" + effects);
+            }
+            if (plugin.hud().isBossBarShown(player)) {
+                failures.add(player.getName() + " bossbar");
+            }
+            if (plugin.flight().hasFlightState(player.getUniqueId())) {
+                failures.add(player.getName() + " flight");
+            }
         }
-        plugin.messages().send(sender, "debug.cleanup.note");
-        return 1;
+        if (!plugin.game().session().activeZones().isEmpty()) {
+            failures.add("zones=" + plugin.game().session().activeZones().size());
+        }
+        if (!plugin.dummies().isEmpty()) {
+            failures.add("dummies=" + plugin.dummies().dummies().size());
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private String perksFailure() {
+        if (!plugin.game().isHuntActive()) {
+            return null;
+        }
+        List<String> failures = new ArrayList<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            if (plugin.game().session().roleOf(player.getUniqueId()) == null) {
+                continue;
+            }
+            List<io.github.manhunt.perk.Perk> assigned = plugin.perks().debugPerks()
+                    .getOrDefault(player.getUniqueId(), List.of());
+            var applied = plugin.perks().debugApplied(player.getUniqueId());
+            for (var perk : assigned) {
+                if (!applied.contains(perk.type())) {
+                    failures.add(player.getName() + " missing " + effectName(perk.type()));
+                }
+            }
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
     }
 
     private int countBalls(Player player) {
@@ -455,48 +800,51 @@ public final class DebugCommands {
         return count;
     }
 
-    private int fxStartSelf(CommandContext<CommandSourceStack> ctx) {
-        if (!(ctx.getSource().getSender() instanceof Player player)) {
-            msg(ctx.getSource().getSender(), "general.player-only");
+    private int verifyAuto(CommandContext<CommandSourceStack> ctx, boolean on) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
             return 0;
         }
-        return fx(ctx, player);
+        verifyAuto = on;
+        msg(sender, "debug.verify.auto", placeholder("state", on ? "on" : "off"));
+        return 1;
     }
 
-    private int fxStart(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Player player = single(ctx, "player");
-        if (player == null) {
-            return 0;
+    public boolean verifyAuto() {
+        return verifyAuto;
+    }
+
+    public void runVerify(CommandSender sender) {
+        verify(sender, true);
+    }
+
+    public void scheduleVerify(CommandSender sender) {
+        if (!verifyAuto) {
+            return;
         }
-        return fx(ctx, player);
+        BukkitTask task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (sender instanceof Player player && !player.isOnline()) {
+                return;
+            }
+            verify(sender, true);
+        }, 2L);
+        verifyTasks.add(task);
     }
 
-    private int fx(CommandContext<CommandSourceStack> ctx, Player target) {
-        plugin.startSequence().debugPlayBeginEffects(target);
-        msg(ctx.getSource().getSender(), "debug.fx-start", placeholder("player", target.getName()));
-        return 1;
+    public void shutdown() {
+        for (BukkitTask task : verifyTasks) {
+            task.cancel();
+        }
+        verifyTasks.clear();
     }
 
-    private int logsTest(CommandContext<CommandSourceStack> ctx) {
-        plugin.console().info("log test: INFO");
-        plugin.console().success("log test: SUCCESS");
-        plugin.console().warn("log test: WARN");
-        plugin.console().error("log test: ERROR");
-        plugin.console().milestone("log test: MILESTONE");
-        plugin.console().event("log test: EVENT");
-        plugin.console().debug("log test: DEBUG (visible only when debug is on)");
-        msg(ctx.getSource().getSender(), "debug.logs-test");
-        return 1;
-    }
-
-    private int logsDebug(CommandContext<CommandSourceStack> ctx, boolean on) {
-        plugin.console().configure(on, plugin.config().fancyLogging());
-        msg(ctx.getSource().getSender(), "debug.logs-debug", placeholder("state", on ? "on" : "off"));
-        return 1;
-    }
+    // ------------------------------------------------------------------ stats / logs
 
     private int statsDump(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         Map<String, Object> snapshot = plugin.stats().debugSnapshot();
         plugin.messages().send(sender, "debug.stats.header");
         if (snapshot.isEmpty()) {
@@ -509,12 +857,39 @@ public final class DebugCommands {
     }
 
     private int statsReset(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
         plugin.stats().debugReset();
-        msg(ctx.getSource().getSender(), "debug.stats.reset");
+        msg(sender, "debug.stats.reset");
+        return 1;
+    }
+
+    private int logsDebug(CommandContext<CommandSourceStack> ctx, boolean on) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!enabled(sender)) {
+            return 0;
+        }
+        plugin.console().configure(on, plugin.config().fancyLogging());
+        msg(sender, "debug.logs-debug", placeholder("state", on ? "on" : "off"));
         return 1;
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private boolean enabled(CommandSender sender) {
+        if (plugin.config().debugCommandsEnabled()) {
+            return true;
+        }
+        msg(sender, "debug.disabled");
+        return false;
+    }
+
+    private void fail(CommandSender sender, String messageKey, String usageKey, TagResolver... resolvers) {
+        msg(sender, messageKey, resolvers);
+        msg(sender, "debug.usage-line", placeholder("usage", plugin.messages().string(usageKey)));
+    }
 
     private List<Player> players(CommandContext<CommandSourceStack> ctx, String name) throws CommandSyntaxException {
         return ctx.getArgument(name, PlayerSelectorArgumentResolver.class).resolve(ctx.getSource());
@@ -523,24 +898,20 @@ public final class DebugCommands {
     private Player single(CommandContext<CommandSourceStack> ctx, String name) throws CommandSyntaxException {
         List<Player> players = players(ctx, name);
         if (players.isEmpty()) {
-            msg(ctx.getSource().getSender(), "debug.no-player");
+            fail(ctx.getSource().getSender(), "debug.no-player", "debug.usage.player");
             return null;
         }
         return players.get(0);
     }
 
     private Location senderLocation(CommandContext<CommandSourceStack> ctx) {
-        if (ctx.getSource().getSender() instanceof Player player) {
-            return player.getLocation();
-        }
-        return null;
+        return ctx.getSource().getSender() instanceof Player player ? player.getLocation() : null;
     }
 
     private World senderWorld(CommandContext<CommandSourceStack> ctx) {
-        if (ctx.getSource().getSender() instanceof Player player) {
-            return player.getWorld();
-        }
-        return plugin.getServer().getWorlds().get(0);
+        return ctx.getSource().getSender() instanceof Player player
+                ? player.getWorld()
+                : plugin.getServer().getWorlds().get(0);
     }
 
     private void report(CommandSender sender, String key, String consoleText, TagResolver... resolvers) {
@@ -557,8 +928,11 @@ public final class DebugCommands {
     }
 
     private String name(UUID id) {
-        Player player = plugin.getServer().getPlayer(id);
-        return player != null ? player.getName() : id.toString().substring(0, 8);
+        Participant participant = plugin.participants().resolve(id);
+        if (participant != null) {
+            return participant.displayName();
+        }
+        return id.toString().substring(0, 8);
     }
 
     private String effectName(PotionEffectType type) {

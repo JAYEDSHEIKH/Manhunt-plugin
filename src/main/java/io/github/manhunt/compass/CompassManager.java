@@ -3,6 +3,7 @@ package io.github.manhunt.compass;
 import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.core.GameState;
 import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Participant;
 import io.github.manhunt.core.Role;
 import io.github.manhunt.util.Keys;
 import java.util.ArrayList;
@@ -50,10 +51,10 @@ public final class CompassManager {
             for (Player hunter : session.onlineHunters(plugin.getServer())) {
                 updateCompass(hunter);
             }
-            // Remember where every runner was last seen, per dimension.
-            for (Player runner : plugin.getServer().getOnlinePlayers()) {
-                if (session.isRunner(runner.getUniqueId()) && !session.eliminatedRunners().contains(runner.getUniqueId())) {
-                    recordLocation(runner, runner.getWorld(), runner.getLocation());
+            // Remember where every runner (real or dummy) was last seen, per dimension.
+            for (Participant runner : plugin.participants().all()) {
+                if (session.isRunner(runner.uuid()) && !session.eliminatedRunners().contains(runner.uuid())) {
+                    recordLocation(runner.uuid(), runner.world(), runner.location());
                 }
             }
             safetyCounter++;
@@ -153,27 +154,27 @@ public final class CompassManager {
 
     private void updateCompass(Player hunter) {
         HuntSession session = plugin.game().session();
-        Player target = resolveTarget(hunter);
+        Participant target = resolveTarget(hunter);
         if (target == null) {
             hunter.sendActionBar(plugin.messages().raw("compass.no-target"));
             return;
         }
         World hunterWorld = hunter.getWorld();
-        boolean sameWorld = target.getWorld().equals(hunterWorld);
+        boolean sameWorld = target.world().equals(hunterWorld);
         Location aim;
         if (sameWorld) {
-            aim = target.getLocation();
+            aim = target.location();
         } else {
-            aim = portalLocations.getOrDefault(target.getUniqueId(), Map.of()).get(hunterWorld.getUID());
+            aim = portalLocations.getOrDefault(target.uuid(), Map.of()).get(hunterWorld.getUID());
             if (aim == null) {
                 aim = session.runnerLastLocation()
-                        .getOrDefault(target.getUniqueId(), Map.of())
+                        .getOrDefault(target.uuid(), Map.of())
                         .get(hunterWorld.getUID());
             }
         }
         if (aim == null) {
             hunter.sendActionBar(plugin.messages().raw("compass.no-signal",
-                    Placeholder.unparsed("target", target.getName())));
+                    Placeholder.unparsed("target", target.displayName())));
             return;
         }
 
@@ -201,12 +202,12 @@ public final class CompassManager {
         if (plugin.config().compassShowDistance() && sameWorld) {
             int distance = (int) Math.round(Math.sqrt(aim.distanceSquared(hunter.getLocation())));
             hunter.sendActionBar(plugin.messages().raw("compass.tracking",
-                    Placeholder.unparsed("target", target.getName()),
+                    Placeholder.unparsed("target", target.displayName()),
                     Placeholder.unparsed("distance", String.valueOf(distance)),
-                    Placeholder.unparsed("world", target.getWorld().getName())));
+                    Placeholder.unparsed("world", target.world().getName())));
         } else {
             hunter.sendActionBar(plugin.messages().raw("compass.tracking",
-                    Placeholder.unparsed("target", target.getName()),
+                    Placeholder.unparsed("target", target.displayName()),
                     Placeholder.unparsed("distance", "?"),
                     Placeholder.unparsed("world", "Last known: " + hunterWorld.getName())));
         }
@@ -222,28 +223,28 @@ public final class CompassManager {
         return -1;
     }
 
-    public Player resolveTarget(Player hunter) {
+    public Participant resolveTarget(Player hunter) {
         HuntSession session = plugin.game().session();
-        List<Player> runners = session.aliveRunners(plugin.getServer());
+        List<Participant> runners = plugin.participants().runners();
         if (runners.isEmpty()) {
             return null;
         }
         UUID targetId = session.hunterTarget().get(hunter.getUniqueId());
         if (targetId != null) {
-            for (Player runner : runners) {
-                if (runner.getUniqueId().equals(targetId)) {
+            for (Participant runner : runners) {
+                if (runner.uuid().equals(targetId)) {
                     return runner;
                 }
             }
         }
-        Player first = runners.get(0);
-        session.hunterTarget().put(hunter.getUniqueId(), first.getUniqueId());
+        Participant first = runners.get(0);
+        session.hunterTarget().put(hunter.getUniqueId(), first.uuid());
         return first;
     }
 
     public void cycleTarget(Player hunter) {
         HuntSession session = plugin.game().session();
-        List<Player> runners = new ArrayList<>(session.aliveRunners(plugin.getServer()));
+        List<Participant> runners = new ArrayList<>(plugin.participants().runners());
         if (runners.isEmpty()) {
             plugin.messages().send(hunter, "compass.no-target");
             return;
@@ -251,31 +252,31 @@ public final class CompassManager {
         UUID current = session.hunterTarget().get(hunter.getUniqueId());
         int index = 0;
         for (int i = 0; i < runners.size(); i++) {
-            if (runners.get(i).getUniqueId().equals(current)) {
+            if (runners.get(i).uuid().equals(current)) {
                 index = (i + 1) % runners.size();
                 break;
             }
         }
-        session.hunterTarget().put(hunter.getUniqueId(), runners.get(index).getUniqueId());
-        plugin.console().event("Compass target: " + hunter.getName() + " -> " + runners.get(index).getName());
+        session.hunterTarget().put(hunter.getUniqueId(), runners.get(index).uuid());
+        plugin.console().event("Compass target: " + hunter.getName() + " -> " + runners.get(index).displayName());
         updateCompass(hunter);
     }
 
-    public void recordLocation(Player runner, World world, Location location) {
+    public void recordLocation(UUID runnerId, World world, Location location) {
         if (world == null || location == null) {
             return;
         }
         plugin.game().session().runnerLastLocation()
-                .computeIfAbsent(runner.getUniqueId(), id -> new HashMap<>())
+                .computeIfAbsent(runnerId, id -> new HashMap<>())
                 .put(world.getUID(), location.clone());
     }
 
     /** Records the portal-exit location separately from periodic last-seen locations. */
-    public void recordPortalLocation(Player runner, World world, Location location) {
+    public void recordPortalLocation(UUID runnerId, World world, Location location) {
         if (world == null || location == null) {
             return;
         }
-        portalLocations.computeIfAbsent(runner.getUniqueId(), id -> new HashMap<>())
+        portalLocations.computeIfAbsent(runnerId, id -> new HashMap<>())
                 .put(world.getUID(), location.clone());
     }
 
@@ -292,14 +293,14 @@ public final class CompassManager {
     }
 
     // TODO(remove-debug)
-    public Location lastKnownLocation(Player runner, World world) {
-        Location portal = portalLocations.getOrDefault(runner.getUniqueId(), java.util.Map.of())
+    public Location lastKnownLocation(UUID runnerId, World world) {
+        Location portal = portalLocations.getOrDefault(runnerId, java.util.Map.of())
                 .get(world.getUID());
         if (portal != null) {
             return portal;
         }
         return plugin.game().session().runnerLastLocation()
-                .getOrDefault(runner.getUniqueId(), java.util.Map.of())
+                .getOrDefault(runnerId, java.util.Map.of())
                 .get(world.getUID());
     }
 

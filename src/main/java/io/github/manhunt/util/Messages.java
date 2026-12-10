@@ -52,4 +52,12 @@ public final class Messages {
     public String prefixString() {
         return config == null ? "" : config.getString("prefix", "");
     }
+
+    public String string(String key) {
+        return config == null ? key : config.getString(key, key);
+    }
+
+    public boolean getBoolean(String key, boolean fallback) {
+        return config != null && config.getBoolean(key, fallback);
+    }
 }

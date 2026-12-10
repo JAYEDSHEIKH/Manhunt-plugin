@@ -84,8 +84,8 @@ public final class CompassListener implements Listener {
             return;
         }
         Location from = event.getFrom();
-        plugin.compass().recordLocation(event.getPlayer(), from.getWorld(), from);
-        plugin.compass().recordPortalLocation(event.getPlayer(), from.getWorld(), from);
+        plugin.compass().recordLocation(event.getPlayer().getUniqueId(), from.getWorld(), from);
+        plugin.compass().recordPortalLocation(event.getPlayer().getUniqueId(), from.getWorld(), from);
     }
 
     @EventHandler
@@ -99,7 +99,7 @@ public final class CompassListener implements Listener {
                 .getOrDefault(player.getUniqueId(), java.util.Map.of())
                 .get(from.getUID());
         if (last != null) {
-            plugin.compass().recordLocation(player, from, last);
+            plugin.compass().recordLocation(player.getUniqueId(), from, last);
         }
     }
 

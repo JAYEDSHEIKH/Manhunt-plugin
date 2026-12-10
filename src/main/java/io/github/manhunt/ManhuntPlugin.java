@@ -9,7 +9,10 @@ import io.github.manhunt.command.ManhuntCommand;
 import io.github.manhunt.compass.CompassListener;
 import io.github.manhunt.compass.CompassManager;
 import io.github.manhunt.core.GameManager;
+import io.github.manhunt.core.ParticipantAccess;
 import io.github.manhunt.debug.DebugCommands;
+import io.github.manhunt.debug.DebugVerifyListener;
+import io.github.manhunt.debug.DummyManager;
 import io.github.manhunt.perk.PerkListener;
 import io.github.manhunt.perk.PerkManager;
 import io.github.manhunt.stats.StatsManager;
@@ -29,6 +32,7 @@ public final class ManhuntPlugin extends JavaPlugin {
     private PluginConfig config;
     private Messages messages;
     private GameManager game;
+    private ParticipantAccess participants;
     private CompassManager compass;
     private PerkManager perks;
     private AbilityItems abilityItems;
@@ -38,6 +42,9 @@ public final class ManhuntPlugin extends JavaPlugin {
     private StartSequence startSequence;
     private StatsManager stats;
     private MilestoneTracker milestones;
+    private DummyManager dummies;
+    private DebugCommands debugCommands;
+    private DebugVerifyListener debugVerify;
 
     @Override
     public void onEnable() {
@@ -54,6 +61,7 @@ public final class ManhuntPlugin extends JavaPlugin {
         console.configure(config.debug(), config.fancyLogging());
 
         game = new GameManager(this);
+        participants = new ParticipantAccess(this);
         compass = new CompassManager(this);
         perks = new PerkManager(this);
         abilityItems = new AbilityItems(this);
@@ -62,6 +70,9 @@ public final class ManhuntPlugin extends JavaPlugin {
         hud = new HudManager(this);
         startSequence = new StartSequence(this);
         milestones = new MilestoneTracker(this);
+        dummies = new DummyManager(this);
+        debugCommands = new DebugCommands(this); // TODO(remove-debug)
+        debugVerify = new DebugVerifyListener(this, debugCommands); // TODO(remove-debug)
         stats = new StatsManager(this);
         stats.load();
 
@@ -93,12 +104,13 @@ public final class ManhuntPlugin extends JavaPlugin {
         manager.registerEvents(new PerkListener(this), this);
         manager.registerEvents(new AbilityListener(this), this);
         manager.registerEvents(milestones, this);
+        manager.registerEvents(dummies, this); // TODO(remove-debug)
+        manager.registerEvents(debugVerify, this); // TODO(remove-debug)
     }
 
     private void registerCommands() {
-        DebugCommands debug = DebugCommands.createIfEnabled(this); // TODO(remove-debug)
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register(new ManhuntCommand(this, debug).build(),
+                event.registrar().register(new ManhuntCommand(this, debugCommands).build(),
                         "Manhunt control", List.of("mh")));
     }
 
@@ -119,6 +131,12 @@ public final class ManhuntPlugin extends JavaPlugin {
     public void onDisable() {
         if (game != null) {
             game.shutdown();
+        }
+        if (dummies != null) { // TODO(remove-debug)
+            dummies.shutdown();
+        }
+        if (debugCommands != null) { // TODO(remove-debug)
+            debugCommands.shutdown();
         }
         if (compass != null) {
             compass.shutdown();
@@ -151,6 +169,10 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public GameManager game() {
         return game;
+    }
+
+    public ParticipantAccess participants() {
+        return participants;
     }
 
     public CompassManager compass() {
@@ -187,5 +209,13 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public MilestoneTracker milestones() {
         return milestones;
+    }
+
+    public DummyManager dummies() {
+        return dummies;
+    }
+
+    public DebugVerifyListener debugVerify() {
+        return debugVerify;
     }
 }

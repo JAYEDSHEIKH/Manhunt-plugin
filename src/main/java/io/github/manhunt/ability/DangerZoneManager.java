@@ -96,17 +96,20 @@ public final class DangerZoneManager {
             return;
         }
 
-        for (Player player : zone.world().getPlayers()) {
-            if (!plugin.game().isActiveParticipant(player) || !zone.contains(player.getLocation())) {
+        for (io.github.manhunt.core.Participant participant : plugin.participants().inWorld(zone.world())) {
+            if (!plugin.participants().isActive(participant.uuid()) || !zone.contains(participant.location())) {
                 continue;
             }
-            Role role = plugin.game().session().roleOf(player.getUniqueId());
+            Role role = plugin.game().session().roleOf(participant.uuid());
             if (rollHit(role)) {
-                zone.world().strikeLightningEffect(player.getLocation());
+                zone.world().strikeLightningEffect(participant.location());
                 // Vanilla damage: armor and enchantments reduce this (documented in config/README).
-                player.damage(plugin.config().damageHearts() * 2.0);
+                participant.damage(plugin.config().damageHearts() * 2.0);
                 plugin.game().session().stats().zoneHit();
-                plugin.messages().send(player, "ability.danger-zone-hit");
+                Player player = plugin.getServer().getPlayer(participant.uuid());
+                if (player != null) {
+                    plugin.messages().send(player, "ability.danger-zone-hit");
+                }
             }
         }
     }

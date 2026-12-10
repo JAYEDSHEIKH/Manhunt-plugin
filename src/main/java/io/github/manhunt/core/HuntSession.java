@@ -127,21 +127,6 @@ public final class HuntSession {
         startedAtMillis = value;
     }
 
-    /** Active (online, not eliminated) runners. */
-    public List<Player> aliveRunners(org.bukkit.Server server) {
-        List<Player> result = new ArrayList<>();
-        for (Map.Entry<UUID, Role> entry : roles.entrySet()) {
-            if (entry.getValue() != Role.RUNNER || eliminatedRunners.contains(entry.getKey())) {
-                continue;
-            }
-            Player player = server.getPlayer(entry.getKey());
-            if (player != null && player.isOnline()) {
-                result.add(player);
-            }
-        }
-        return result;
-    }
-
     /** Hunters that are online. */
     public List<Player> onlineHunters(org.bukkit.Server server) {
         List<Player> result = new ArrayList<>();

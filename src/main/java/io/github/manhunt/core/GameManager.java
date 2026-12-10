@@ -114,6 +114,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("player", player.getName()),
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role set: " + player.getName() + " -> " + role);
+            plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
         }
     }
 
@@ -136,6 +137,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("player", player.getName()),
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role removed: " + player.getName() + " <- " + role);
+            plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
             if (state == GameState.RUNNING) {
                 checkRunnerWinCondition();
             }
@@ -201,8 +203,8 @@ public final class GameManager implements Listener {
             return;
         }
         for (UUID id : session.roles().keySet()) {
-            Player player = plugin.getServer().getPlayer(id);
-            if (player == null || !player.isOnline()) {
+            Participant participant = plugin.participants().resolve(id); // TODO(remove-debug)
+            if (participant == null || !participant.valid()) {
                 plugin.messages().send(sender, "hunt.need-players",
                         Placeholder.unparsed("hunters", String.valueOf(plugin.config().minHunters())),
                         Placeholder.unparsed("runners", String.valueOf(plugin.config().minRunners())));
@@ -297,6 +299,7 @@ public final class GameManager implements Listener {
             headStartTask = null;
         }
         setState(GameState.RUNNING);
+        plugin.dummies().releaseHunters(); // TODO(remove-debug)
         restoreBlindness();
         for (Player player : participants()) {
             if (session.isHunter(player.getUniqueId())) {
@@ -357,6 +360,7 @@ public final class GameManager implements Listener {
     }
 
     private void cleanup() {
+        plugin.dummies().clear(); // TODO(remove-debug)
         if (headStartTask != null) {
             headStartTask.cancel();
             headStartTask = null;
@@ -421,17 +425,17 @@ public final class GameManager implements Listener {
         }
     }
 
-    private void eliminateRunner(Player player, String reason) {
-        if (session.eliminatedRunners().contains(player.getUniqueId())) {
+    public void eliminateRunner(UUID id, String name, String reason) {
+        if (session.eliminatedRunners().contains(id)) {
             return;
         }
-        int lives = session.runnerLives().merge(player.getUniqueId(), -1, Integer::sum);
+        int lives = session.runnerLives().merge(id, -1, Integer::sum);
         if (lives > 0) {
-            plugin.console().info("Runner " + reason + ": " + player.getName() + " (" + lives + " lives left)");
+            plugin.console().info("Runner " + reason + ": " + name + " (" + lives + " lives left)");
             return;
         }
-        session.eliminatedRunners().add(player.getUniqueId());
-        plugin.console().info("Runner eliminated (" + reason + "): " + player.getName());
+        session.eliminatedRunners().add(id);
+        plugin.console().info("Runner eliminated (" + reason + "): " + name);
         checkRunnerWinCondition();
     }
 
@@ -482,7 +486,7 @@ public final class GameManager implements Listener {
         }
         session.stats().death(player.getUniqueId());
         if (session.isRunner(player.getUniqueId())) {
-            eliminateRunner(player, "died");
+            eliminateRunner(player.getUniqueId(), player.getName(), "died");
         }
     }
 
@@ -532,7 +536,7 @@ public final class GameManager implements Listener {
                 graceTasks.remove(player.getUniqueId());
                 if (plugin.getServer().getPlayer(player.getUniqueId()) == null
                         && !session.eliminatedRunners().contains(player.getUniqueId())) {
-                    eliminateRunner(player, "disconnect timeout");
+                    eliminateRunner(player.getUniqueId(), player.getName(), "disconnect timeout");
                 }
             }, grace * 20L);
             graceTasks.put(player.getUniqueId(), task);

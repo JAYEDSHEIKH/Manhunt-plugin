@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "io.github.manhunt"
-version = "dev-beta-3"
+version = "dev-beta-4"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }

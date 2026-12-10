@@ -85,13 +85,225 @@ stats:
   saved: "<gray>Stats saved."
 
 debug:
+  disabled: "<red>Debug commands are disabled. Set <white>debug.commands-enabled: true</white> in config.yml, then run <white>/manhunt reload</white>."
+  players-only: "<red>This debug command needs a player sender."
+  usage-line: "<gray>Usage: <white><usage>"
+  usage:
+    help: "/manhunt debug help [group]"
+    give: "/manhunt debug give <ability> <players> [tier]"
+    scenario: "/manhunt debug scenario <runner|hunter|portal|diamonds|flight|stop> [count]"
+    dummy: "/manhunt debug dummy <spawn|tp|list|clear> ..."
+    zone: "/manhunt debug zone [tier] [here|<x> <y> <z>]"
+    player: "/manhunt debug <command> <player>"
+    start: "/manhunt debug start"
+    win: "/manhunt debug win <runners|hunters>"
+
+  help:
+    title: "<gold><bold>Manhunt Debug <gray>menu"
+    hint: "<gray>Run <white>/manhunt debug help <group></white> or click a group."
+    group: "<click:run_command:'/manhunt debug help <group>'><hover:show_text:'<gray><description>'><gold>▶ <label></hover></click>"
+    group-title: "<gold><bold><label> <dark_gray>| <gray><description>"
+    entry: "<click:suggest_command:'/manhunt debug <command>'><hover:show_text:'<gray>Usage: <white><usage>'><gray>  /manhunt debug <command> <dark_gray>- <white><description></hover></click>"
+    entry-run: "<click:run_command:'/manhunt debug <command>'><hover:show_text:'<gray>Usage: <white><usage>'><gray>  /manhunt debug <command> <dark_gray>- <white><description></hover></click>"
+    tip: "<click:suggest_command:'<command>'><hover:show_text:'<gray>Usage: <white><usage>'><gray>  <command> <dark_gray>- <white><description></hover></click>"
+    unknown-group: "<red>Unknown help group: <white><group>"
+    groups:
+      scenarios:
+        label: "Scenarios"
+        description: "One-command test setups"
+      game:
+        label: "Game"
+        description: "Hunt flow and dummy participants"
+      items:
+        label: "Items"
+        description: "Give items, zones and flight"
+      checks:
+        label: "Checks"
+        description: "Verify plugin invariants"
+      tools:
+        label: "Tools"
+        description: "Stats and logging"
+      tips:
+        label: "Tips"
+        description: "Useful vanilla commands"
+    entries:
+      scenario-runner:
+        command: "scenario runner"
+        usage: "/manhunt debug scenario runner [count]"
+        description: "Runner POV with hunter bots"
+      scenario-hunter:
+        command: "scenario hunter"
+        usage: "/manhunt debug scenario hunter [count]"
+        description: "Hunter POV with frozen runner bots"
+      scenario-portal:
+        command: "scenario portal"
+        usage: "/manhunt debug scenario portal"
+        description: "Hunter POV, test cross-dimension compass"
+      scenario-diamonds:
+        command: "scenario diamonds"
+        usage: "/manhunt debug scenario diamonds"
+        description: "Hunter POV with a diamond ore patch"
+      scenario-flight:
+        command: "scenario flight"
+        usage: "/manhunt debug scenario flight"
+        description: "Hunter POV, test the Nether round trip"
+      scenario-stop:
+        command: "scenario stop"
+        usage: "/manhunt debug scenario stop"
+        description: "Clear dummies, overrides and hunt state"
+        run: true
+      start:
+        command: "start"
+        usage: "/manhunt debug start"
+        description: "Skip countdown/head start and start now"
+        run: true
+      win-runners:
+        command: "win runners"
+        usage: "/manhunt debug win <runners|hunters>"
+        description: "Run the real end sequence"
+      win-hunters:
+        command: "win hunters"
+        usage: "/manhunt debug win <runners|hunters>"
+        description: "Run the real end sequence"
+      reset:
+        command: "reset"
+        usage: "/manhunt debug reset"
+        description: "Hard cleanup back to IDLE"
+        run: true
+      state:
+        command: "state"
+        usage: "/manhunt debug state"
+        description: "Dump roles, targets, zones, perks…"
+        run: true
+      dummy-spawn:
+        command: "dummy spawn hunter 2"
+        usage: "/manhunt debug dummy spawn <hunter|runner> [count]"
+        description: "Spawn zombie stand-ins"
+      dummy-tp:
+        command: "dummy tp all overworld"
+        usage: "/manhunt debug dummy tp <n|all> <overworld|nether|end|here>"
+        description: "Teleport dummies, recording last-seen"
+      dummy-list:
+        command: "dummy list"
+        usage: "/manhunt debug dummy list"
+        description: "List dummies"
+        run: true
+      dummy-clear:
+        command: "dummy clear"
+        usage: "/manhunt debug dummy clear"
+        description: "Remove all dummies"
+        run: true
+      give-danger-zone:
+        command: "give danger_zone <players> [tier]"
+        usage: "/manhunt debug give <ability|compass|kit> <players> [tier]"
+        description: "Give a Danger Zone ball"
+      give-flight:
+        command: "give flight <players> [tier]"
+        usage: "/manhunt debug give <ability|compass|kit> <players> [tier]"
+        description: "Give a Flight ball"
+      give-compass:
+        command: "give compass <players>"
+        usage: "/manhunt debug give <ability|compass|kit> <players> [tier]"
+        description: "Give a Runner Tracker"
+      give-kit:
+        command: "give kit <players> [tier]"
+        usage: "/manhunt debug give <ability|compass|kit> <players> [tier]"
+        description: "Compass plus every ball"
+      zone:
+        command: "zone 1 here"
+        usage: "/manhunt debug zone [tier] [here|<x> <y> <z>]"
+        description: "Place a real zone without a ball"
+      zone-clear:
+        command: "zone clear"
+        usage: "/manhunt debug zone clear"
+        description: "Remove all zones"
+        run: true
+      zone-sim:
+        command: "zone-sim 1000"
+        usage: "/manhunt debug zone-sim <runs>"
+        description: "Simulate hit chances"
+      flight:
+        command: "flight <player> [seconds]"
+        usage: "/manhunt debug flight <player> [seconds]"
+        description: "Start flight immediately"
+      verify:
+        command: "verify"
+        usage: "/manhunt debug verify"
+        description: "Check compass/leftover/perk rules"
+        run: true
+      verify-auto-on:
+        command: "verify auto on"
+        usage: "/manhunt debug verify auto <on|off>"
+        description: "Verify after respawn/world/role change"
+      verify-auto-off:
+        command: "verify auto off"
+        usage: "/manhunt debug verify auto <on|off>"
+        description: "Disable automatic verify"
+      compass-info:
+        command: "compass info <hunter>"
+        usage: "/manhunt debug compass info <hunter>"
+        description: "Show target, mode, world, distance"
+      stats-dump:
+        command: "stats dump"
+        usage: "/manhunt debug stats <dump|reset>"
+        description: "Show stats.yml"
+        run: true
+      stats-reset:
+        command: "stats reset"
+        usage: "/manhunt debug stats <dump|reset>"
+        description: "Clear stats.yml"
+        run: true
+      logs-debug-on:
+        command: "logs debug on"
+        usage: "/manhunt debug logs debug <on|off>"
+        description: "Turn debug logging on"
+      logs-debug-off:
+        command: "logs debug off"
+        usage: "/manhunt debug logs debug <on|off>"
+        description: "Turn debug logging off"
+      tip-nether:
+        command: "/execute in minecraft:the_nether run tp @s ~ ~ ~"
+        usage: "/execute in minecraft:the_nether run tp @s ~ ~ ~"
+        description: "Teleport yourself to the Nether"
+      tip-kill:
+        command: "/kill"
+        usage: "/kill"
+        description: "Kill yourself (test elimination)"
+      tip-gamemode:
+        command: "/gamemode creative"
+        usage: "/gamemode <mode>"
+        description: "Switch game mode"
+
+  scenario:
+    started: "<green>Scenario <white><scenario> started."
+    stopped: "<yellow>Scenario stopped; dummies, overrides and hunt state cleared."
+    check:
+      runner: "<gold>Check: <gray>head-start freeze/release, runner HUD, zone hits on hunter bots, and runner death → hunters win."
+      hunter: "<gold>Check: <gray>compass aim/cycling, distance HUD, kill every zombie → hunters win, zone hit rates, compass cannot be dropped or stored, death → compass re-given."
+      portal: "<gold>Check: <gray>run <white>/manhunt debug dummy tp 1 nether</white> then <white>... 1 overworld</white>; the compass should use the last-seen location."
+      diamonds: "<gold>Check: <gray>boss bar progress, ball at 3, tier 2 at 6, and Silk Touch does not count."
+      flight: "<gold>Check: <gray>do a real Nether round trip, the flight ball is awarded once, flight lasts 10s, and landing is safe."
+
+  dummy:
+    spawned: "<green>Spawned <white><count></white> <role> dummy(ies)."
+    teleported: "<green>Teleported <white><name></white> to <white><dimension></white>."
+    list-header: "<gold><bold>Dummies"
+    list-entry: "<gray> - <white><name></white> <dark_gray>(<role>)</dark_gray> <gray><world> <white><x> <y> <z> <dark_gray>[<id>]"
+    none: "<gray>No dummies."
+    missing: "<red>No dummy with index <white><index>."
+    missing-world: "<red>World not found for dimension <white><dimension>."
+    cleared: "<yellow>All dummies removed."
+
   give: "<green>Gave <white><ability> T<tier> <gray>to <white><player>."
   give-compass: "<green>Gave a Runner Tracker to <white><player>."
+  give-kit: "<green>Gave a compass and every ability ball to <white><player>."
   unknown-ability: "<red>Unknown ability: <white><ability>"
   no-player: "<red>No player matched that selector."
+
   start: "<green>Debug start: skipped countdown, head start and minimum-player checks."
   win: "<green>Ended the hunt with winner <white><winner>."
   reset: "<yellow>Debug reset: cleaned up back to IDLE."
+
   state:
     header: "<gold><bold>Hunt state: <white><state>"
     roles: "<gray>Roles: <white><roles>"
@@ -101,9 +313,8 @@ debug:
     zones: "<gray>Active zones: <white><zones>"
     fall: "<gray>Fall immune: <white><players>"
     perks: "<gray>Perks: <white><perks>"
-  diamonds: "<green>Diamond total is now <white><total> <gray>(milestone logic ran)."
-  diamonds-capped: "<yellow>Debug diamond value capped at <white><cap> <gray>to avoid a server stall."
-  nether: "<green>Nether state <white><flag> <gray>set for <white><player>."
+    dummies: "<gray>Dummies: <white><dummies>"
+
   zone:
     placed: "<red>Debug zone T<tier> placed at <white><location>."
     max: "<red>Maximum active zones reached."
@@ -112,15 +323,20 @@ debug:
   flight: "<aqua>Debug flight started for <white><player> <gray>for <white><seconds>s."
   compass:
     info: "<gray>Target: <white><target> <dark_gray>| <gray>Mode: <white><mode> <dark_gray>| <gray>World: <white><world> <dark_gray>| <gray>Distance: <white><distance>"
-    stripped: "<yellow>Removed <white><count></white> tracker(s) from <white><player>."
-  perks-reapplied: "<green>Reapplied perks for <white><player>."
-  cleanup:
-    header: "<gold><bold>Cleanup check"
-    player: "<gray><player>: compass <white><compass></white> · balls <white><balls></white> · effects <white><effects></white> · bossbar <white><bossbar></white> · flight <white><flight>"
-    note: "<gray>Expected: one compass per hunter during a hunt, none after; no balls, plugin effects or flight state."
-  fx-start: "<green>Replayed start effects for <white><player>."
-  logs-test: "<green>Wrote one line per log level to the console."
+
+  verify:
+    pass: "<green>PASS <white><rule>"
+    fail: "<red>FAIL <white><rule> <dark_gray>- <gray><details>"
+    summary-pass: "<green>All checks passed."
+    auto-pass: "<green>PASS <gray>auto verify: no problems."
+    auto: "<green>Verify auto is now <white><state>."
+    rule:
+      compass: "compass count"
+      leftovers: "no leftovers while IDLE"
+      perks: "assigned perks active"
+
   logs-debug: "<green>Debug logging is now <white><state>."
+
   stats:
     header: "<gold><bold>stats.yml"
     entry: "<gray><key>: <white><value>"
