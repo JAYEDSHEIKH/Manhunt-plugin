@@ -267,6 +267,18 @@ public final class CompassManager {
                 .put(world.getUID(), location.clone());
     }
 
+    /** Rebuilds tracker items so name/lore changes from a config reload apply immediately. */
+    public void refreshItems() {
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            ItemStack[] contents = player.getInventory().getContents();
+            for (int i = 0; i < contents.length; i++) {
+                if (isTracker(contents[i])) {
+                    player.getInventory().setItem(i, createCompass());
+                }
+            }
+        }
+    }
+
     public void removeTrackers() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             ItemStack[] contents = player.getInventory().getContents();

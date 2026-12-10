@@ -1,4 +1,4 @@
-# Manhunt (Beta 2)
+# Manhunt (Beta 3)
 
 A Manhunt plugin for **PaperMC 26.3** (Java 25): hunter compasses, persistent perks,
 head start, win conditions, a live HUD, stats, and two "ability balls" (Danger Zone and Flight).
@@ -45,7 +45,7 @@ Set `online-mode=false` on the test server only so you can join with two clients
 ## Notes and decisions
 
 - **Server `/reload` is not supported.** Use a full restart. `/manhunt reload` only reloads this plugin's config and messages.
-- Hunt state is **in memory only** for Beta 2; a server restart ends the hunt.
+- Hunt state is **in memory only** for Beta 3; a server restart ends the hunt.
 - Danger Zone damage uses `Player#damage(...)`, so **armor reduces it**. Change `abilities.danger-zone.damage-hearts` to tune it.
 - Diamond milestones count **mined ore** only (Fortune bonus counts, Silk Touch and chest loot do not). The pool is team-wide by default (`count-mode: TEAM_TOTAL`).
 - Runners keep their assigned roles between hunts; per-hunt data (lives, targets, zones, diamonds) resets at the start and end of each hunt.

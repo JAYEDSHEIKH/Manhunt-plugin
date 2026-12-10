@@ -28,6 +28,10 @@ public final class DangerZoneManager {
             plugin.messages().send(player, "ability.not-running");
             return false;
         }
+        if (!session.isHunter(player.getUniqueId()) || !plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.hunters-only");
+            return false;
+        }
         if (session.activeZones().size() >= plugin.config().maxActiveZones()) {
             plugin.messages().send(player, "ability.danger-zone-max");
             return false;
@@ -51,6 +55,13 @@ public final class DangerZoneManager {
         BukkitTask endTask = plugin.getServer().getScheduler()
                 .runTaskLater(plugin, () -> end(zone), durationTicks);
         zone.endTask(endTask);
+        BukkitTask visualTask = plugin.getServer().getScheduler()
+                .runTaskTimer(plugin, () -> {
+                    if (plugin.game().session().activeZones().contains(zone)) {
+                        drawBorder(zone);
+                    }
+                }, 0L, 5L);
+        zone.visualTask(visualTask);
 
         player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.2f);
         plugin.messages().send(player, "ability.danger-zone-placed",
@@ -71,8 +82,6 @@ public final class DangerZoneManager {
             zone.cancel();
             return;
         }
-
-        drawBorder(zone);
 
         for (Player player : zone.world().getPlayers()) {
             if (!plugin.game().isActiveParticipant(player) || !zone.contains(player.getLocation())) {
