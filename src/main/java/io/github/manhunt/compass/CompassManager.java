@@ -279,6 +279,42 @@ public final class CompassManager {
         }
     }
 
+    // TODO(remove-debug)
+    public Location lastKnownLocation(Player runner, World world) {
+        Location portal = portalLocations.getOrDefault(runner.getUniqueId(), java.util.Map.of())
+                .get(world.getUID());
+        if (portal != null) {
+            return portal;
+        }
+        return plugin.game().session().runnerLastLocation()
+                .getOrDefault(runner.getUniqueId(), java.util.Map.of())
+                .get(world.getUID());
+    }
+
+    // TODO(remove-debug)
+    public int trackerCount(Player player) {
+        int count = 0;
+        for (ItemStack stack : player.getInventory().getContents()) {
+            if (isTracker(stack)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // TODO(remove-debug)
+    public int stripTrackers(Player player) {
+        int removed = 0;
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            if (isTracker(contents[i])) {
+                player.getInventory().setItem(i, null);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     public void removeTrackers() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             ItemStack[] contents = player.getInventory().getContents();

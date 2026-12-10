@@ -83,6 +83,16 @@ public final class PerkManager {
         return list != null && !list.isEmpty();
     }
 
+    // TODO(remove-debug)
+    public Map<UUID, List<Perk>> debugPerks() {
+        return perks;
+    }
+
+    // TODO(remove-debug)
+    public Set<PotionEffectType> debugApplied(UUID id) {
+        return applied.getOrDefault(id, Set.of());
+    }
+
     /** True while the plugin is restoring/removing its own effects. */
     public boolean isCleaning() {
         return cleaning;

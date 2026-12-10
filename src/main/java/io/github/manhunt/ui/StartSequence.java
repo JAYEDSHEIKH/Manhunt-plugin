@@ -51,7 +51,16 @@ public final class StartSequence {
     }
 
     private void playBeginEffects() {
-        for (Player player : participants()) {
+        playBeginEffects(participants());
+    }
+
+    // TODO(remove-debug)
+    public void debugPlayBeginEffects(Player player) {
+        playBeginEffects(java.util.List.of(player));
+    }
+
+    private void playBeginEffects(Iterable<Player> players) {
+        for (Player player : players) {
             HuntSession session = plugin.game().session();
             Role role = session.roleOf(player.getUniqueId());
             String subtitle = role == Role.HUNTER ? "hunt.begins-subtitle-hunter" : "hunt.begins-subtitle-runner";
@@ -64,7 +73,7 @@ public final class StartSequence {
         int[] ticks = {0};
         BukkitTask particleTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             ticks[0] += 4;
-            for (Player player : participants()) {
+            for (Player player : players) {
                 Location center = player.getLocation();
                 for (int i = 0; i < 8; i++) {
                     double angle = (ticks[0] * 0.15) + (i * Math.PI / 4.0);

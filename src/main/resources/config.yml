@@ -49,3 +49,6 @@ logging:
 
 stats:
   enabled: true
+
+debug:
+  commands-enabled: false           # temporary developer test commands - keep false

@@ -9,6 +9,7 @@ import io.github.manhunt.command.ManhuntCommand;
 import io.github.manhunt.compass.CompassListener;
 import io.github.manhunt.compass.CompassManager;
 import io.github.manhunt.core.GameManager;
+import io.github.manhunt.debug.DebugCommands;
 import io.github.manhunt.perk.PerkListener;
 import io.github.manhunt.perk.PerkManager;
 import io.github.manhunt.stats.StatsManager;
@@ -70,6 +71,12 @@ public final class ManhuntPlugin extends JavaPlugin {
         console.success("Commands registered   (/manhunt, /mh)");
         console.success("Listeners registered  (5)");
         console.success("Ready");
+        if (config.debugCommandsEnabled()) { // TODO(remove-debug)
+            console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+            console.warn("DEBUG COMMANDS ENABLED - do not run this on production!");
+            console.warn("Set debug.commands-enabled: false in config.yml to disable.");
+            console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        }
     }
 
     private void registerListeners() {
@@ -82,8 +89,9 @@ public final class ManhuntPlugin extends JavaPlugin {
     }
 
     private void registerCommands() {
+        DebugCommands debug = DebugCommands.createIfEnabled(this); // TODO(remove-debug)
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register(new ManhuntCommand(this).build(),
+                event.registrar().register(new ManhuntCommand(this, debug).build(),
                         "Manhunt control", List.of("mh")));
     }
 

@@ -18,6 +18,7 @@ public final class HudManager {
     private final BossBar bossBar = BossBar.bossBar(
             Component.text("Diamonds", NamedTextColor.GOLD), 0f,
             BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+    private final java.util.Set<java.util.UUID> bossBarShown = new java.util.HashSet<>();
     private BukkitTask task;
 
     public HudManager(ManhuntPlugin plugin) {
@@ -41,8 +42,10 @@ public final class HudManager {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             if (session.isHunter(player.getUniqueId())) {
                 player.showBossBar(bossBar);
+                bossBarShown.add(player.getUniqueId());
             } else {
                 player.hideBossBar(bossBar);
+                bossBarShown.remove(player.getUniqueId());
                 if (session.isRunner(player.getUniqueId())) {
                     player.sendActionBar(Component.text(elapsed, NamedTextColor.AQUA));
                 }
@@ -61,12 +64,19 @@ public final class HudManager {
 
     public void hideFor(Player player) {
         player.hideBossBar(bossBar);
+        bossBarShown.remove(player.getUniqueId());
+    }
+
+    // TODO(remove-debug)
+    public boolean isBossBarShown(Player player) {
+        return bossBarShown.contains(player.getUniqueId());
     }
 
     public void hideAll() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             hideFor(player);
         }
+        bossBarShown.clear();
     }
 
     public void shutdown() {

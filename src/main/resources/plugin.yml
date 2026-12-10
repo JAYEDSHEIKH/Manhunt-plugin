@@ -13,3 +13,6 @@ permissions:
   manhunt.status:
     description: View hunt status
     default: true
+  manhunt.debug:
+    description: Temporary developer test commands
+    default: op

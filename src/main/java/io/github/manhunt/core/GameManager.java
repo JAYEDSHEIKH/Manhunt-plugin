@@ -206,6 +206,10 @@ public final class GameManager implements Listener {
             }
         }
 
+        beginHunt(sender);
+    }
+
+    private void beginHunt(CommandSender sender) {
         Map<UUID, Role> roles = new HashMap<>(session.roles());
         session.resetHunt();
         session.roles().putAll(roles);
@@ -226,6 +230,18 @@ public final class GameManager implements Listener {
         setState(GameState.COUNTDOWN);
         plugin.messages().send(sender, "hunt.started");
         plugin.startSequence().startCountdown();
+    }
+
+    /** Starts a hunt without countdown/head start or minimum-player validation. */
+    public void debugStart(CommandSender sender) { // TODO(remove-debug)
+        if (state != GameState.IDLE) {
+            plugin.messages().send(sender, "hunt.already-running");
+            return;
+        }
+        beginHunt(sender);
+        plugin.startSequence().shutdown();
+        beginHeadStart();
+        beginRunning();
     }
 
     public void beginHeadStart() {

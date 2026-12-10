@@ -1,14 +1,13 @@
 package io.github.manhunt.command;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.manhunt.ManhuntPlugin;
-import io.github.manhunt.ability.AbilityType;
 import io.github.manhunt.core.GameState;
 import io.github.manhunt.core.Role;
+import io.github.manhunt.debug.DebugCommands;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
@@ -20,18 +19,18 @@ import java.util.List;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 
 /** The /manhunt Brigadier tree. */
 public final class ManhuntCommand {
 
     private final ManhuntPlugin plugin;
+    private final DebugCommands debug;
 
-    public ManhuntCommand(ManhuntPlugin plugin) {
+    public ManhuntCommand(ManhuntPlugin plugin, DebugCommands debug) {
         this.plugin = plugin;
+        this.debug = debug;
     }
 
     public LiteralCommandNode<CommandSourceStack> build() {
@@ -59,7 +58,9 @@ public final class ManhuntCommand {
             plugin.messages().send(ctx.getSource().getSender(), "general.reloaded");
             return 1;
         })));
-        root.then(admin(debugNode()));
+        if (debug != null) {
+            debug.attach(root); // TODO(remove-debug)
+        }
         return root.build();
     }
 
@@ -202,52 +203,6 @@ public final class ManhuntCommand {
                 Placeholder.unparsed("players", hunters.isEmpty() ? "none" : String.join(", ", hunters)));
         plugin.messages().send(sender, "roles.list-runners",
                 Placeholder.unparsed("players", runners.isEmpty() ? "none" : String.join(", ", runners)));
-        return 1;
-    }
-
-    private LiteralArgumentBuilder<CommandSourceStack> debugNode() {
-        return Commands.literal("debug")
-                .then(Commands.literal("give")
-                        .then(Commands.argument("ability", StringArgumentType.word())
-                                .suggests((ctx, builder) -> {
-                                    for (AbilityType type : AbilityType.values()) {
-                                        builder.suggest(type.id());
-                                    }
-                                    return builder.buildFuture();
-                                })
-                                .then(Commands.argument("player", ArgumentTypes.player())
-                                        .executes(ctx -> debugGive(ctx, 1))
-                                        .then(Commands.argument("tier", IntegerArgumentType.integer(1, 10))
-                                                .executes(ctx -> debugGive(ctx,
-                                                        IntegerArgumentType.getInteger(ctx, "tier")))))));
-    }
-
-    private int debugGive(CommandContext<CommandSourceStack> ctx, int tier) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        String id = StringArgumentType.getString(ctx, "ability");
-        AbilityType type = AbilityType.fromId(id);
-        if (type == null) {
-            plugin.messages().send(ctx.getSource().getSender(), "debug.unknown-ability",
-                    Placeholder.unparsed("ability", id));
-            return 0;
-        }
-        Player player = resolveSingle(ctx, "player");
-        if (player == null) {
-            return 0;
-        }
-        int clampedTier = Math.min(Math.max(1, tier), plugin.config().maxTier());
-        ItemStack stack = plugin.abilityItems().create(type, clampedTier);
-        var leftover = player.getInventory().addItem(stack);
-        for (ItemStack remaining : leftover.values()) {
-            Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
-            item.setOwner(player.getUniqueId());
-            item.setPickupDelay(0);
-        }
-        plugin.messages().send(ctx.getSource().getSender(), "debug.gave",
-                Placeholder.unparsed("ability", type.display()),
-                Placeholder.unparsed("tier", String.valueOf(clampedTier)),
-                Placeholder.unparsed("player", player.getName()));
-        plugin.console().event("Debug ability given: " + type.id() + " T" + clampedTier
-                + " -> " + player.getName());
         return 1;
     }
 

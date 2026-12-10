@@ -167,6 +167,11 @@ public final class PluginConfig {
         return cfg().getBoolean("stats.enabled", true);
     }
 
+    // TODO(remove-debug)
+    public boolean debugCommandsEnabled() {
+        return cfg().getBoolean("debug.commands-enabled", false);
+    }
+
     private Material material(String path, Material fallback) {
         String raw = cfg().getString(path);
         if (raw == null) {

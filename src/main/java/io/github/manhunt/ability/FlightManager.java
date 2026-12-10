@@ -55,12 +55,32 @@ public final class FlightManager {
             plugin.messages().send(player, "ability.flight-used");
             return false;
         }
+        used.add(player.getUniqueId());
+        return beginFlight(player, plugin.config().flightDurationSeconds());
+    }
 
+    // TODO(remove-debug)
+    public boolean debugUse(Player player, int seconds) {
+        if (active.containsKey(player.getUniqueId()) || landing.containsKey(player.getUniqueId())) {
+            plugin.messages().send(player, "ability.already-flying");
+            return false;
+        }
+        return beginFlight(player, Math.max(1, Math.min(3600, seconds)));
+    }
+
+    // TODO(remove-debug)
+    public boolean hasFlightState(UUID id) {
+        return active.containsKey(id) || landing.containsKey(id);
+    }
+
+    private boolean beginFlight(Player player, int seconds) {
+        if (!player.isOnline()) {
+            return false;
+        }
         FlightState state = new FlightState();
         state.previousAllowFlight = player.getAllowFlight();
-        state.remainingSeconds = plugin.config().flightDurationSeconds();
+        state.remainingSeconds = seconds;
         active.put(player.getUniqueId(), state);
-        used.add(player.getUniqueId());
 
         player.setAllowFlight(true);
         player.setFlying(true);

@@ -32,16 +32,33 @@ public final class DangerZoneManager {
             plugin.messages().send(player, "ability.hunters-only");
             return false;
         }
-        if (session.activeZones().size() >= plugin.config().maxActiveZones()) {
-            plugin.messages().send(player, "ability.danger-zone-max");
-            return false;
-        }
 
         Block target = player.getTargetBlockExact(50);
         Location center = target != null
                 ? target.getLocation().add(0.5, 1.0, 0.5)
                 : player.getLocation().clone();
+        if (!createZone(center, tier)) {
+            plugin.messages().send(player, "ability.danger-zone-max");
+            return false;
+        }
 
+        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.2f);
+        plugin.messages().send(player, "ability.danger-zone-placed",
+                Placeholder.unparsed("tier", String.valueOf(tier)),
+                Placeholder.unparsed("seconds", String.valueOf(plugin.config().zoneTier(tier).durationSeconds())));
+        return true;
+    }
+
+    // TODO(remove-debug)
+    public boolean debugPlace(Location center, int tier) {
+        return createZone(center, tier);
+    }
+
+    private boolean createZone(Location center, int tier) {
+        HuntSession session = plugin.game().session();
+        if (session.activeZones().size() >= plugin.config().maxActiveZones()) {
+            return false;
+        }
         PluginConfig.ZoneTier zoneTier = plugin.config().zoneTier(tier);
         int durationTicks = zoneTier.durationSeconds() * 20;
         DangerZone zone = new DangerZone(center.getWorld(), center, plugin.config().zoneSize(),
@@ -63,12 +80,8 @@ public final class DangerZoneManager {
                 }, 0L, 5L);
         zone.visualTask(visualTask);
 
-        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.2f);
-        plugin.messages().send(player, "ability.danger-zone-placed",
-                Placeholder.unparsed("tier", String.valueOf(tier)),
-                Placeholder.unparsed("seconds", String.valueOf(zoneTier.durationSeconds())));
-        plugin.console().event("Danger Zone T" + tier + " placed by " + player.getName()
-                + " at " + center.getWorld().getName() + " (" + center.getBlockX() + ", "
+        plugin.console().event("Danger Zone T" + tier + " placed at "
+                + center.getWorld().getName() + " (" + center.getBlockX() + ", "
                 + center.getBlockY() + ", " + center.getBlockZ() + ")");
         return true;
     }
@@ -88,8 +101,7 @@ public final class DangerZoneManager {
                 continue;
             }
             Role role = plugin.game().session().roleOf(player.getUniqueId());
-            int chance = role == Role.RUNNER ? plugin.config().runnerChance() : plugin.config().hunterChance();
-            if (ThreadLocalRandom.current().nextInt(100) < chance) {
+            if (rollHit(role)) {
                 zone.world().strikeLightningEffect(player.getLocation());
                 // Vanilla damage: armor and enchantments reduce this (documented in config/README).
                 player.damage(plugin.config().damageHearts() * 2.0);
@@ -97,6 +109,26 @@ public final class DangerZoneManager {
                 plugin.messages().send(player, "ability.danger-zone-hit");
             }
         }
+    }
+
+    private boolean rollHit(Role role) {
+        int chance = role == Role.RUNNER ? plugin.config().runnerChance() : plugin.config().hunterChance();
+        return ThreadLocalRandom.current().nextInt(100) < chance;
+    }
+
+    // TODO(remove-debug)
+    public int[] simulateHits(int runs) {
+        int runner = 0;
+        int hunter = 0;
+        for (int i = 0; i < runs; i++) {
+            if (rollHit(Role.RUNNER)) {
+                runner++;
+            }
+            if (rollHit(Role.HUNTER)) {
+                hunter++;
+            }
+        }
+        return new int[]{runner, hunter};
     }
 
     private void drawBorder(DangerZone zone) {

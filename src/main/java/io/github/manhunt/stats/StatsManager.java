@@ -5,6 +5,8 @@ import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.HuntSession;
 import java.io.File;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -54,5 +56,25 @@ public final class StatsManager {
         } catch (IOException ex) {
             plugin.console().error("Could not save stats.yml: " + ex.getMessage());
         }
+    }
+
+    // TODO(remove-debug)
+    public Map<String, Object> debugSnapshot() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (data == null) {
+            return result;
+        }
+        for (String key : data.getKeys(true)) {
+            if (!data.isConfigurationSection(key)) {
+                result.put(key, data.get(key));
+            }
+        }
+        return result;
+    }
+
+    // TODO(remove-debug)
+    public void debugReset() {
+        data = new YamlConfiguration();
+        save();
     }
 }
