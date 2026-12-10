@@ -55,8 +55,8 @@ public final class MenuManager {
         }
         menu.viewer(player);
         menu.render();
-        open.put(player.getUniqueId(), menu);
         player.openInventory(menu.inventory());
+        open.put(player.getUniqueId(), menu);
     }
 
     public void handleClick(InventoryClickEvent event) {
@@ -72,7 +72,7 @@ public final class MenuManager {
         if (menu.permission() != null && !player.hasPermission(menu.permission())) {
             player.closeInventory();
             plugin.messages().send(player, "gui.no-permission");
-            open.remove(player.getUniqueId());
+            open.remove(player.getUniqueId(), menu);
             return;
         }
         long now = System.currentTimeMillis();
@@ -100,8 +100,9 @@ public final class MenuManager {
     }
 
     public void handleClose(InventoryCloseEvent event) {
-        if (event.getView().getTopInventory().getHolder(false) instanceof MenuHolder) {
-            open.remove(event.getPlayer().getUniqueId());
+        if (event.getView().getTopInventory().getHolder(false) instanceof MenuHolder holder) {
+            // A newer menu may already be stored for this player; only remove our own entry.
+            open.remove(event.getPlayer().getUniqueId(), holder.menu());
         }
     }
 
@@ -121,7 +122,7 @@ public final class MenuManager {
             if (menu.permission() != null && !player.hasPermission(menu.permission())) {
                 player.closeInventory();
                 plugin.messages().send(player, "gui.no-permission");
-                open.remove(entry.getKey());
+                open.remove(entry.getKey(), menu);
                 continue;
             }
             if (menu.liveRefresh()) {

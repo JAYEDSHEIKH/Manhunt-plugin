@@ -6,7 +6,9 @@ import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.Role;
 import java.util.List;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 
 /** One action layer shared by commands and the GUI. */
@@ -74,10 +76,29 @@ public final class AdminActions {
 
     public void giveBall(CommandSender actor, Player target, AbilityType type, int tier) {
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
-        target.getInventory().addItem(plugin.abilityItems().create(type, clamped));
+        if (!giveItem(target, plugin.abilityItems().create(type, clamped))) {
+            audit(actor, "item " + type.id() + " T" + clamped + " failed", target.getName());
+            return;
+        }
         plugin.getServer().getPluginManager().callEvent(
                 new io.github.manhunt.api.event.AbilityAwardEvent(plugin, target, type, clamped, "admin"));
         audit(actor, "item " + type.id() + " T" + clamped, target.getName());
+    }
+
+    /** Adds the item, dropping owner-bound leftovers so a full inventory never loses the ball. */
+    private boolean giveItem(Player player, ItemStack stack) {
+        var leftover = player.getInventory().addItem(stack);
+        if (leftover.isEmpty()) {
+            return true;
+        }
+        boolean delivered = false;
+        for (ItemStack remaining : leftover.values()) {
+            Item item = player.getWorld().dropItemNaturally(player.getLocation(), remaining);
+            item.setOwner(player.getUniqueId());
+            item.setPickupDelay(0);
+            delivered = true;
+        }
+        return delivered;
     }
 
     public void giveKit(CommandSender actor, Player target, int tier) {

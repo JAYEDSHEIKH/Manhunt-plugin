@@ -31,11 +31,15 @@ public final class AbilityListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
+    @SuppressWarnings("deprecation") // PlayerInteractEvent#isCancelled is the documented cancellation check.
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (event.isCancelled()) {
             return;
         }
         ItemStack item = event.getItem();
@@ -69,7 +73,7 @@ public final class AbilityListener implements Listener {
     }
 
     @EventHandler
-    @SuppressWarnings("removal")
+    @SuppressWarnings({"removal", "deprecation"})
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         List<ItemStack> saved = new ArrayList<>();

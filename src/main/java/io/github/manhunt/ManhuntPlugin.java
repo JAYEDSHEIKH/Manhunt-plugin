@@ -71,6 +71,7 @@ public final class ManhuntPlugin extends JavaPlugin {
     private DummyManager dummies;
     private DebugCommands debugCommands;
     private DebugVerifyListener debugVerify;
+    private DebugGuiExtension debugGuiExtension;
     private GuiConfig guiConfig;
     private MenuManager menus;
     private Menus menuFactory;
@@ -114,7 +115,8 @@ public final class ManhuntPlugin extends JavaPlugin {
         guiConfig.load();
         menus = new MenuManager(this);
         menus.start();
-        menus.addExtension(new DebugGuiExtension(this)); // TODO(remove-debug)
+        debugGuiExtension = new DebugGuiExtension(this); // TODO(remove-debug)
+        menus.addExtension(debugGuiExtension); // TODO(remove-debug)
         menuFactory = new Menus(this);
         adminActions = new AdminActions(this);
 
@@ -374,6 +376,10 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public DebugCommands debugCommands() { // TODO(remove-debug)
         return debugCommands;
+    }
+
+    public DebugGuiExtension debugGuiExtension() { // TODO(remove-debug)
+        return debugGuiExtension;
     }
 
     public GuiConfig guiConfig() {

@@ -97,6 +97,8 @@ debug:
     dummy: "/manhunt debug dummy <spawn|tp|list|clear> ..."
     zone: "/manhunt debug zone [tier] [here|<x> <y> <z>]"
     player: "/manhunt debug <command> <player>"
+    flight: "/manhunt debug flight <player> [seconds]"
+    menu: "/manhunt debug menu"
     start: "/manhunt debug start"
     win: "/manhunt debug win <runners|hunters>"
 
@@ -263,6 +265,11 @@ debug:
         command: "logs debug off"
         usage: "/manhunt debug logs debug <on|off>"
         description: "Turn debug logging off"
+      menu:
+        command: "menu"
+        usage: "/manhunt debug menu"
+        description: "Open the debug GUI"
+        run: true
       tip-nether:
         command: "/execute in minecraft:the_nether run tp @s ~ ~ ~"
         usage: "/execute in minecraft:the_nether run tp @s ~ ~ ~"
@@ -323,6 +330,7 @@ debug:
     cleared: "<yellow>All Danger Zones cleared."
   zone-sim: "<gray>Zone sim (<white><runs> rolls<gray>): runner <white><runner> <gray>(<runner-rate>%) · hunter <white><hunter> <gray>(<hunter-rate>%)"
   flight: "<aqua>Debug flight started for <white><player> <gray>for <white><seconds>s."
+  flight-failed: "<red>Could not start flight for <white><player><red>."
   compass:
     info: "<gray>Target: <white><target> <dark_gray>| <gray>Mode: <white><mode> <dark_gray>| <gray>World: <white><world> <dark_gray>| <gray>Distance: <white><distance>"
 

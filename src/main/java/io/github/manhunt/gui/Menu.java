@@ -4,6 +4,7 @@ import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.util.Keys;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -24,6 +25,7 @@ public class Menu {
     private MenuHolder holder;
     private Inventory inventory;
     private Player viewer;
+    private Consumer<Menu> content;
 
     public Menu(ManhuntPlugin plugin, String id, int rows, String permission) {
         this.plugin = plugin;
@@ -68,6 +70,15 @@ public class Menu {
         return inventory;
     }
 
+    /**
+     * Buttons are added here so they are built during render, after the viewer
+     * has been assigned by {@link MenuManager#open}.
+     */
+    public Menu content(Consumer<Menu> content) {
+        this.content = content;
+        return this;
+    }
+
     protected void build() {
     }
 
@@ -80,6 +91,9 @@ public class Menu {
         buttons.clear();
         inventory.clear();
         frame();
+        if (content != null) {
+            content.accept(this);
+        }
         build();
         buttons.forEach((slot, button) -> inventory.setItem(slot, tag(button.item())));
     }
@@ -88,13 +102,7 @@ public class Menu {
         if (inventory == null) {
             return;
         }
-        Map<Integer, Button> copy = new HashMap<>(buttons);
-        inventory.clear();
-        frame();
-        buttons.clear();
-        buttons.putAll(copy);
-        build();
-        buttons.forEach((slot, button) -> inventory.setItem(slot, tag(button.item())));
+        render();
     }
 
     protected void frame() {

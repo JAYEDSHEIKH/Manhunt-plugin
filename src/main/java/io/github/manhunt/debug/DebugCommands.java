@@ -52,7 +52,7 @@ public final class DebugCommands {
         HELP.put("items", List.of("give-danger-zone", "give-flight", "give-compass", "give-kit",
                 "zone", "zone-clear", "zone-sim", "flight"));
         HELP.put("checks", List.of("verify", "verify-auto-on", "verify-auto-off", "compass-info"));
-        HELP.put("tools", List.of("stats-dump", "stats-reset", "logs-debug-on", "logs-debug-off"));
+        HELP.put("tools", List.of("menu", "stats-dump", "stats-reset", "logs-debug-on", "logs-debug-off"));
         HELP.put("tips", List.of("tip-nether", "tip-kill", "tip-gamemode"));
     }
 
@@ -78,6 +78,7 @@ public final class DebugCommands {
                             return builder.buildFuture();
                         })
                         .executes(ctx -> help(ctx, StringArgumentType.getString(ctx, "group")))));
+        debug.then(Commands.literal("menu").executes(this::openDebugMenu));
         debug.then(Commands.literal("scenario")
                 .executes(ctx -> help(ctx, "scenarios"))
                 .then(Commands.literal("runner")
@@ -171,6 +172,16 @@ public final class DebugCommands {
         } else {
             sender.sendMessage(PlainTextComponentSerializer.plainText().serialize(component));
         }
+    }
+
+    private int openDebugMenu(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!(sender instanceof Player player)) {
+            fail(sender, "debug.players-only", "debug.usage.menu");
+            return 0;
+        }
+        plugin.menus().open(player, plugin.debugGuiExtension().debugMenu());
+        return 1;
     }
 
     // ------------------------------------------------------------------ scenarios
@@ -634,7 +645,12 @@ public final class DebugCommands {
         if (player == null) {
             return 0;
         }
-        plugin.flight().debugUse(player, seconds);
+        if (!plugin.flight().debugUse(player, seconds)) {
+            fail(sender, "debug.flight-failed", "debug.usage.flight",
+                    placeholder("player", player.getName()),
+                    placeholder("seconds", String.valueOf(seconds)));
+            return 0;
+        }
         msg(sender, "debug.flight",
                 placeholder("player", player.getName()),
                 placeholder("seconds", String.valueOf(seconds)));

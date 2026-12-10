@@ -49,31 +49,35 @@ public final class Menus {
 
     public Menu main(Player player) {
         Menu menu = new Menu(plugin, "main", 6, "manhunt.admin.gui");
-        menu.set(10, button(Material.DIAMOND_SWORD, "gui.main.hunt", "gui.main.hunt-lore",
-                click -> plugin.menus().open(click.player(), hunt())));
-        menu.set(12, button(Material.PLAYER_HEAD, "gui.main.players", "gui.main.players-lore",
-                click -> plugin.menus().open(click.player(), players())));
-        menu.set(14, button(Material.CHEST, "gui.main.items", "gui.main.items-lore",
-                click -> plugin.menus().open(click.player(), itemTargets())));
-        menu.set(16, button(Material.BREWING_STAND, "gui.main.effects", "gui.main.effects-lore",
-                click -> plugin.menus().open(click.player(), effectTargets())));
-        menu.set(28, button(Material.COMPARATOR, "gui.main.settings", "gui.main.settings-lore",
-                click -> plugin.menus().open(click.player(), settings())));
-        menu.set(30, button(Material.BOOK, "gui.main.stats", "gui.main.stats-lore",
-                click -> plugin.menus().open(click.player(), stats())));
-        menu.set(32, button(Material.KNOWLEDGE_BOOK, "gui.main.help", "gui.main.help-lore",
-                click -> plugin.menus().open(click.player(), help())));
-        for (GuiExtension extension : plugin.menus().extensions()) {
-            extension.contribute(menu);
-        }
+        menu.content(view -> {
+            view.set(10, button(Material.DIAMOND_SWORD, "gui.main.hunt", "gui.main.hunt-lore",
+                    click -> plugin.menus().open(click.player(), hunt())));
+            view.set(12, button(Material.PLAYER_HEAD, "gui.main.players", "gui.main.players-lore",
+                    click -> plugin.menus().open(click.player(), players())));
+            view.set(14, button(Material.CHEST, "gui.main.items", "gui.main.items-lore",
+                    click -> plugin.menus().open(click.player(), itemTargets())));
+            view.set(16, button(Material.BREWING_STAND, "gui.main.effects", "gui.main.effects-lore",
+                    click -> plugin.menus().open(click.player(), effectTargets())));
+            view.set(28, button(Material.COMPARATOR, "gui.main.settings", "gui.main.settings-lore",
+                    click -> plugin.menus().open(click.player(), settings())));
+            view.set(30, button(Material.BOOK, "gui.main.stats", "gui.main.stats-lore",
+                    click -> plugin.menus().open(click.player(), stats())));
+            view.set(32, button(Material.KNOWLEDGE_BOOK, "gui.main.help", "gui.main.help-lore",
+                    click -> plugin.menus().open(click.player(), help())));
+            for (GuiExtension extension : plugin.menus().extensions()) {
+                extension.contribute(view);
+            }
+        });
         return menu;
     }
 
     /** Players without manhunt.admin.gui see status/help instead of the admin menu. */
     public Menu statusView() {
         Menu menu = new Menu(plugin, "help", 6, "manhunt.status");
-        menu.set(13, button(Material.COMPASS, "gui.status.title", "gui.status.lore", null));
-        menu.set(22, button(Material.BOOK, "gui.help.title", "gui.help.lore", null));
+        menu.content(view -> {
+            view.set(13, button(Material.COMPASS, "gui.status.title", "gui.status.lore", null));
+            view.set(22, button(Material.BOOK, "gui.help.title", "gui.help.lore", null));
+        });
         return menu;
     }
 
@@ -82,27 +86,30 @@ public final class Menus {
     public Menu hunt() {
         Menu menu = new Menu(plugin, "hunt", 6, "manhunt.admin.hunt");
         menu.liveRefresh(true);
-        menu.set(10, button(Material.LIME_CONCRETE, "gui.hunt.start", "gui.hunt.start-lore",
-                click -> plugin.adminActions().start(click.player())));
-        menu.set(12, button(Material.RED_CONCRETE, "gui.hunt.stop", "gui.hunt.stop-lore",
-                click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
-                        text("gui.confirm.stop"), menu,
-                        () -> plugin.adminActions().stop(click.player())))));
-        menu.set(14, button(Material.GOLDEN_SWORD, "gui.hunt.win-runners", "gui.hunt.win-lore",
-                click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
-                        text("gui.confirm.win"), menu,
-                        () -> plugin.adminActions().win(click.player(), GameManager.Winner.RUNNERS)))));
-        menu.set(16, button(Material.IRON_SWORD, "gui.hunt.win-hunters", "gui.hunt.win-lore",
-                click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
-                        text("gui.confirm.win"), menu,
-                        () -> plugin.adminActions().win(click.player(), GameManager.Winner.HUNTERS)))));
-        menu.set(28, button(Material.BARRIER, "gui.hunt.reset", "gui.hunt.reset-lore",
-                click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
-                        text("gui.confirm.reset"), menu,
-                        () -> plugin.adminActions().reset(click.player())))));
-        menu.set(31, Button.display(info(Material.CLOCK, "gui.hunt.state", plugin.game().state().name())));
-        menu.set(33, Button.display(info(Material.PLAYER_HEAD, "gui.hunt.counts",
-                plugin.game().countRole(Role.HUNTER) + " hunters / " + plugin.game().countRole(Role.RUNNER) + " runners")));
+        menu.content(view -> {
+            view.set(10, button(Material.LIME_CONCRETE, "gui.hunt.start", "gui.hunt.start-lore",
+                    click -> plugin.adminActions().start(click.player())));
+            view.set(12, button(Material.RED_CONCRETE, "gui.hunt.stop", "gui.hunt.stop-lore",
+                    click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
+                            text("gui.confirm.stop"), view,
+                            () -> plugin.adminActions().stop(click.player())))));
+            view.set(14, button(Material.GOLDEN_SWORD, "gui.hunt.win-runners", "gui.hunt.win-lore",
+                    click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
+                            text("gui.confirm.win"), view,
+                            () -> plugin.adminActions().win(click.player(), GameManager.Winner.RUNNERS)))));
+            view.set(16, button(Material.IRON_SWORD, "gui.hunt.win-hunters", "gui.hunt.win-lore",
+                    click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
+                            text("gui.confirm.win"), view,
+                            () -> plugin.adminActions().win(click.player(), GameManager.Winner.HUNTERS)))));
+            view.set(28, button(Material.BARRIER, "gui.hunt.reset", "gui.hunt.reset-lore",
+                    click -> plugin.menus().open(click.player(), new ConfirmMenu(plugin,
+                            text("gui.confirm.reset"), view,
+                            () -> plugin.adminActions().reset(click.player())))));
+            view.set(31, Button.display(info(Material.CLOCK, "gui.hunt.state", plugin.game().state().name())));
+            view.set(33, Button.display(info(Material.PLAYER_HEAD, "gui.hunt.counts",
+                    plugin.game().countRole(Role.HUNTER) + " hunters / "
+                            + plugin.game().countRole(Role.RUNNER) + " runners")));
+        });
         return menu;
     }
 
@@ -158,26 +165,30 @@ public final class Menus {
 
     public Menu itemsFor(Player target) {
         Menu menu = new Menu(plugin, "items", 4, "manhunt.admin.items");
-        menu.set(10, button(Material.COMPASS, "gui.items.compass", "gui.items.compass-lore",
-                click -> plugin.adminActions().giveCompass(click.player(), target)));
-        menu.set(12, button(Material.HEART_OF_THE_SEA, "gui.items.zone", "gui.items.zone-lore",
-                click -> plugin.menus().open(click.player(), tierMenu(target, menu))));
-        menu.set(14, button(Material.FEATHER, "gui.items.flight", "gui.items.flight-lore",
-                click -> plugin.adminActions().giveBall(click.player(), target, AbilityType.FLIGHT, 1)));
-        menu.set(16, button(Material.SHULKER_BOX, "gui.items.kit", "gui.items.kit-lore",
-                click -> plugin.adminActions().giveKit(click.player(), target, 1)));
-        menu.set(31, Button.display(head(target)));
+        menu.content(view -> {
+            view.set(10, button(Material.COMPASS, "gui.items.compass", "gui.items.compass-lore",
+                    click -> plugin.adminActions().giveCompass(click.player(), target)));
+            view.set(12, button(Material.HEART_OF_THE_SEA, "gui.items.zone", "gui.items.zone-lore",
+                    click -> plugin.menus().open(click.player(), tierMenu(target, view))));
+            view.set(14, button(Material.FEATHER, "gui.items.flight", "gui.items.flight-lore",
+                    click -> plugin.adminActions().giveBall(click.player(), target, AbilityType.FLIGHT, 1)));
+            view.set(16, button(Material.SHULKER_BOX, "gui.items.kit", "gui.items.kit-lore",
+                    click -> plugin.adminActions().giveKit(click.player(), target, 1)));
+            view.set(31, Button.display(head(target)));
+        });
         return menu;
     }
 
     private Menu tierMenu(Player target, Menu parent) {
         Menu menu = new Menu(plugin, "items", 3, "manhunt.admin.items");
         menu.parent(parent);
-        for (int tier = 1; tier <= plugin.config().maxTier(); tier++) {
-            int value = tier;
-            menu.set(9 + tier, button(Material.HEART_OF_THE_SEA, "gui.items.tier", "gui.items.tier-lore",
-                    click -> plugin.adminActions().giveBall(click.player(), target, AbilityType.DANGER_ZONE, value)));
-        }
+        menu.content(view -> {
+            for (int tier = 1; tier <= plugin.config().maxTier(); tier++) {
+                int value = tier;
+                view.set(9 + tier, button(Material.HEART_OF_THE_SEA, "gui.items.tier", "gui.items.tier-lore",
+                        click -> plugin.adminActions().giveBall(click.player(), target, AbilityType.DANGER_ZONE, value)));
+            }
+        });
         return menu;
     }
 
@@ -216,13 +227,15 @@ public final class Menus {
     private Menu amplifierMenu(Player target, PotionEffectType type, Menu parent) {
         Menu menu = new Menu(plugin, "effects", 3, "manhunt.admin.effects");
         menu.parent(parent);
-        for (int amplifier = 0; amplifier < 5; amplifier++) {
-            int value = amplifier;
-            menu.set(10 + amplifier, Button.of(new ItemStack(Material.GLOWSTONE_DUST),
-                    click -> plugin.adminActions().givePerk(click.player(), target, type, value)));
-        }
-        menu.set(22, button(Material.MILK_BUCKET, "gui.effects.clear", "gui.effects.clear-lore",
-                click -> plugin.adminActions().clearPerks(click.player(), target, null)));
+        menu.content(view -> {
+            for (int amplifier = 0; amplifier < 5; amplifier++) {
+                int value = amplifier;
+                view.set(10 + amplifier, Button.of(new ItemStack(Material.GLOWSTONE_DUST),
+                        click -> plugin.adminActions().givePerk(click.player(), target, type, value)));
+            }
+            view.set(22, button(Material.MILK_BUCKET, "gui.effects.clear", "gui.effects.clear-lore",
+                    click -> plugin.adminActions().clearPerks(click.player(), target, null)));
+        });
         return menu;
     }
 
@@ -287,19 +300,21 @@ public final class Menus {
 
     public Menu help() {
         Menu menu = new Menu(plugin, "help", 6, "manhunt.status");
-        menu.set(13, button(Material.BOOK, "gui.help.title", "gui.help.lore", null));
-        menu.set(20, Button.display(info(Material.NAME_TAG, "gui.help.nodes", "manhunt.admin.*")));
-        menu.set(22, button(Material.WRITABLE_BOOK, "gui.help.commands", "gui.help.commands-lore",
-                click -> click.player().performCommand("manhunt help")));
-        menu.set(24, button(Material.REDSTONE_TORCH, "gui.help.doctor", "gui.help.doctor-lore", click -> {
-            if (!click.player().hasPermission("manhunt.admin.doctor")) {
-                plugin.messages().send(click.player(), "general.no-permission");
-                return;
-            }
-            click.player().performCommand("manhunt doctor");
-        }));
-        link(menu, 30, "gui.help.docs", plugin.config().docsLink());
-        link(menu, 32, "gui.help.support", plugin.config().supportLink());
+        menu.content(view -> {
+            view.set(13, button(Material.BOOK, "gui.help.title", "gui.help.lore", null));
+            view.set(20, Button.display(info(Material.NAME_TAG, "gui.help.nodes", "manhunt.admin.*")));
+            view.set(22, button(Material.WRITABLE_BOOK, "gui.help.commands", "gui.help.commands-lore",
+                    click -> click.player().performCommand("manhunt help")));
+            view.set(24, button(Material.REDSTONE_TORCH, "gui.help.doctor", "gui.help.doctor-lore", click -> {
+                if (!click.player().hasPermission("manhunt.admin.doctor")) {
+                    plugin.messages().send(click.player(), "general.no-permission");
+                    return;
+                }
+                click.player().performCommand("manhunt doctor");
+            }));
+            link(view, 30, "gui.help.docs", plugin.config().docsLink());
+            link(view, 32, "gui.help.support", plugin.config().supportLink());
+        });
         return menu;
     }
 
