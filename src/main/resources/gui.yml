@@ -1,0 +1,41 @@
+config-version: 6
+
+titles:
+  main: "<gold><bold>Manhunt Admin"
+  hunt: "<red><bold>Hunt Control"
+  players: "<yellow><bold>Players & Roles"
+  items: "<aqua><bold>Items & Abilities"
+  effects: "<light_purple><bold>Effects"
+  settings: "<gray><bold>Settings"
+  stats: "<green><bold>Stats"
+  debug: "<dark_red><bold>Debug"
+  help: "<blue><bold>Help / Info"
+  confirm: "<red><bold>Confirm"
+  paged: "<gold><bold>Select"
+
+filler: BLACK_STAINED_GLASS_PANE
+
+buttons:
+  back:
+    material: ARROW
+    name: "<gray>Back"
+  close:
+    material: BARRIER
+    name: "<red>Close"
+  prev:
+    material: PAPER
+    name: "<gray>Previous page"
+  next:
+    material: PAPER
+    name: "<gray>Next page"
+  confirm:
+    material: LIME_CONCRETE
+    name: "<green>Confirm"
+  cancel:
+    material: RED_CONCRETE
+    name: "<red>Cancel"
+
+sounds:
+  click: "minecraft:ui.button.click"
+  success: "minecraft:entity.experience_orb.pickup"
+  error: "minecraft:block.note_block.bass"

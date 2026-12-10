@@ -1,3 +1,6 @@
+config-version: 6
+language: en                       # language file in plugins/Manhunt/lang/ (missing keys fall back to en)
+
 hunt:
   countdown-seconds: 5
   head-start-seconds: 30
@@ -48,6 +51,19 @@ logging:
 
 stats:
   enabled: true
+
+updates:
+  check: false                     # async update check; the source URL comes from the build
+metrics:
+  enabled: true                    # bStats; only active when a plugin id is configured
+
+sounds:
+  success: "minecraft:entity.experience_orb.pickup"
+  deny: "minecraft:block.note_block.bass"
+
+links:
+  docs: ""                         # docs URL shown in Help/Info (empty = hidden)
+  support: ""                      # support URL shown in Help/Info (empty = hidden)
 
 debug:
   commands-enabled: false           # temporary developer test commands - keep false

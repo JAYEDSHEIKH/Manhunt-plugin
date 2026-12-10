@@ -297,4 +297,9 @@ public final class DummyManager implements Listener {
             retargetTask = null;
         }
     }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return retargetTask == null ? 0 : 1;
+    }
 }

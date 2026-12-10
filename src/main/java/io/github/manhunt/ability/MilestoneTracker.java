@@ -95,6 +95,8 @@ public final class MilestoneTracker implements Listener {
     }
 
     private void give(Player player, AbilityType type, int tier) {
+        plugin.getServer().getPluginManager().callEvent(new io.github.manhunt.api.event.AbilityAwardEvent(
+                plugin, player, type, tier, type == AbilityType.FLIGHT ? "flight" : "milestone"));
         ItemStack stack = plugin.abilityItems().create(type, tier);
         if (player.getInventory().firstEmpty() == -1) {
             Item item = player.getWorld().dropItemNaturally(player.getLocation(), stack);

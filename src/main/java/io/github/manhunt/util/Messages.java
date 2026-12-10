@@ -2,6 +2,9 @@ package io.github.manhunt.util;
 
 import io.github.manhunt.ManhuntPlugin;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -9,23 +12,122 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-/** Loads and renders every player-facing string from messages.yml. */
+/**
+ * Loads and renders every player-facing string from {@code lang/<language>.yml}.
+ * Missing keys fall back to {@code lang/en.yml}.
+ */
 public final class Messages {
+
+    private static final String BUNDLED_EN = "lang/en.yml";
 
     private final ManhuntPlugin plugin;
     private final MiniMessage mini = MiniMessage.miniMessage();
     private FileConfiguration config;
+    private FileConfiguration fallback;
 
     public Messages(ManhuntPlugin plugin) {
         this.plugin = plugin;
     }
 
     public void load() {
-        File file = new File(plugin.getDataFolder(), "messages.yml");
-        if (!file.exists()) {
-            plugin.saveResource("messages.yml", false);
+        File dataFolder = plugin.getDataFolder();
+        File langDir = new File(dataFolder, "lang");
+        File backupDir = new File(dataFolder, "backups");
+        if (!langDir.exists() && !langDir.mkdirs()) {
+            plugin.console().warn("Could not create " + langDir.getPath());
         }
-        config = YamlConfiguration.loadConfiguration(file);
+        File enFile = new File(langDir, "en.yml");
+        if (!enFile.exists()) {
+            plugin.saveResource(BUNDLED_EN, false);
+        }
+        migrateLegacy(enFile, backupDir);
+        merge(enFile, backupDir);
+
+        fallback = YamlConfiguration.loadConfiguration(enFile);
+        String language = plugin.config().language();
+        File selected = new File(langDir, language + ".yml");
+        if (selected.exists() && !selected.equals(enFile)) {
+            config = YamlConfiguration.loadConfiguration(selected);
+            config.setDefaults(fallback);
+        } else {
+            if (!language.equals("en") && !selected.exists()) {
+                plugin.console().warn("Language '" + language + "' not found - falling back to en.");
+            }
+            config = fallback;
+        }
+    }
+
+    private void merge(File enFile, File backupDir) {
+        YamlConfiguration current = YamlConfiguration.loadConfiguration(enFile);
+        YamlConfiguration defaults = bundled();
+        if (defaults == null) {
+            return;
+        }
+        try {
+            ConfigMerger.Result result = ConfigMerger.merge(enFile, current, defaults,
+                    "config-version", ConfigVersion.LANGUAGE, backupDir);
+            if (result.changed()) {
+                plugin.console().info("lang/en.yml: added " + result.addedKeys().size()
+                        + " key(s): " + String.join(", ", result.addedKeys()));
+            }
+            if (!result.skippedKeys().isEmpty()) {
+                plugin.console().warn("lang/en.yml: could not add " + result.skippedKeys());
+            }
+        } catch (Exception ex) {
+            plugin.console().warn("Could not update lang/en.yml: " + ex.getMessage());
+        }
+    }
+
+    private void migrateLegacy(File enFile, File backupDir) {
+        File legacy = new File(plugin.getDataFolder(), "messages.yml");
+        if (!legacy.exists()) {
+            return;
+        }
+        try {
+            File backup = ConfigMerger.backup(legacy, backupDir);
+            YamlConfiguration old = YamlConfiguration.loadConfiguration(legacy);
+            YamlConfiguration current = YamlConfiguration.loadConfiguration(enFile);
+            YamlConfiguration defaults = bundled();
+            int changed = 0;
+            for (String key : old.getKeys(true)) {
+                if (old.isConfigurationSection(key)) {
+                    continue;
+                }
+                Object oldValue = old.get(key);
+                Object currentValue = current.get(key);
+                Object defaultValue = defaults == null ? null : defaults.get(key);
+                boolean customized = currentValue == null
+                        || (defaultValue != null && defaultValue.equals(currentValue)
+                        && !java.util.Objects.equals(oldValue, currentValue));
+                if (customized) {
+                    current.set(key, oldValue);
+                    changed++;
+                }
+            }
+            current.save(enFile);
+            if (legacy.delete()) {
+                plugin.console().info("Migrated messages.yml -> lang/en.yml (" + changed
+                        + " key(s) merged, backup: " + backup.getName() + ")");
+            } else {
+                plugin.console().warn("Migrated messages.yml but could not delete the old file (backup: "
+                        + backup.getName() + ")");
+            }
+        } catch (Exception ex) {
+            plugin.console().warn("Could not migrate messages.yml: " + ex.getMessage());
+        }
+    }
+
+    private YamlConfiguration bundled() {
+        try (InputStream stream = plugin.getResource(BUNDLED_EN)) {
+            if (stream == null) {
+                return null;
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            plugin.console().warn("Could not read bundled " + BUNDLED_EN + ": " + ex.getMessage());
+            return null;
+        }
     }
 
     public Component raw(String key, TagResolver... resolvers) {
@@ -37,8 +139,15 @@ public final class Messages {
     }
 
     public Component prefixed(String key, TagResolver... resolvers) {
-        String prefix = config == null ? "" : config.getString("prefix", "");
-        return mini.deserialize(prefix + config.getString(key, "<red>Missing message: " + key), resolvers);
+        String prefix = config == null ? "" : config.getString("prefix");
+        if (prefix == null) {
+            prefix = "";
+        }
+        String body = config == null ? null : config.getString(key);
+        if (body == null) {
+            body = "<red>Missing message: " + key;
+        }
+        return mini.deserialize(prefix + body, resolvers);
     }
 
     public void send(CommandSender sender, String key, TagResolver... resolvers) {
@@ -50,14 +159,25 @@ public final class Messages {
     }
 
     public String prefixString() {
-        return config == null ? "" : config.getString("prefix", "");
+        return config == null || config.getString("prefix") == null ? "" : config.getString("prefix");
     }
 
     public String string(String key) {
-        return config == null ? key : config.getString(key, key);
+        String value = config == null ? null : config.getString(key);
+        return value == null ? key : value;
     }
 
-    public boolean getBoolean(String key, boolean fallback) {
-        return config != null && config.getBoolean(key, fallback);
+    public String string(String key, String fallbackValue) {
+        String value = config == null ? null : config.getString(key);
+        return value == null ? fallbackValue : value;
+    }
+
+    public boolean has(String key) {
+        return config != null && config.get(key) != null;
+    }
+
+    public boolean getBoolean(String key, boolean fallbackValue) {
+        Object value = config == null ? null : config.get(key);
+        return value instanceof Boolean bool ? bool : fallbackValue;
     }
 }

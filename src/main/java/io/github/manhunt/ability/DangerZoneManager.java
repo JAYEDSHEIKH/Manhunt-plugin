@@ -169,4 +169,9 @@ public final class DangerZoneManager {
         }
         plugin.game().session().activeZones().clear();
     }
+
+    /** Strike, visual and end tasks for every active zone, for diagnostics. */
+    public int activeTaskCount() {
+        return plugin.game().session().activeZones().size() * 3;
+    }
 }

@@ -59,7 +59,7 @@ public final class ConfigSaver {
             for (String target : paths) {
                 if (target.equals(joined)) {
                     Object value = config.get(target);
-                    output.add(" ".repeat(indent) + key + ": " + yaml(value) + comment);
+                    output.add(" ".repeat(indent) + key + ": " + format(value) + comment);
                     replaced = true;
                     break;
                 }
@@ -71,16 +71,28 @@ public final class ConfigSaver {
         Files.write(file.toPath(), output);
     }
 
-    private static String yaml(Object value) {
+    public static String format(Object value) {
         if (value == null) {
             return "null";
         }
         if (value instanceof Boolean || value instanceof Number) {
             return String.valueOf(value);
         }
+        if (value instanceof java.util.List<?> list) {
+            StringBuilder builder = new StringBuilder("[");
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) {
+                    builder.append(", ");
+                }
+                builder.append(format(list.get(i)));
+            }
+            return builder.append(']').toString();
+        }
         String text = String.valueOf(value);
         if (text.isEmpty() || text.matches(".*[:#\\[\\]{},&*!|>'\"%@`].*")
-                || text.startsWith(" ") || text.endsWith(" ")) {
+                || text.startsWith(" ") || text.endsWith(" ")
+                || text.equalsIgnoreCase("true") || text.equalsIgnoreCase("false")
+                || text.equalsIgnoreCase("null") || text.matches("[-+]?\\d+(\\.\\d+)?")) {
             return "'" + text.replace("'", "''") + "'";
         }
         return text;

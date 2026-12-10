@@ -246,4 +246,33 @@ public final class FlightManager {
         }
         plugin.game().session().fallImmune().clear();
     }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        int count = 0;
+        for (FlightState state : active.values()) {
+            count += tasksOf(state);
+        }
+        for (FlightState state : landing.values()) {
+            count += tasksOf(state);
+        }
+        return count;
+    }
+
+    private static int tasksOf(FlightState state) {
+        int count = 0;
+        if (state.countdown != null) {
+            count++;
+        }
+        if (state.trail != null) {
+            count++;
+        }
+        if (state.landingWatch != null) {
+            count++;
+        }
+        if (state.timeout != null) {
+            count++;
+        }
+        return count;
+    }
 }

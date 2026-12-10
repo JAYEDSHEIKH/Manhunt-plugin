@@ -18,14 +18,16 @@ public final class AdminActions {
         this.plugin = plugin;
     }
 
-    public void start(CommandSender actor) {
-        plugin.game().start(actor);
+    public boolean start(CommandSender actor) {
+        boolean started = plugin.game().start(actor);
         audit(actor, "hunt start", "-");
+        return started;
     }
 
-    public void stop(CommandSender actor) {
-        plugin.game().stop(actor);
+    public boolean stop(CommandSender actor) {
+        boolean stopped = plugin.game().stop(actor);
         audit(actor, "hunt stop", "-");
+        return stopped;
     }
 
     public void win(CommandSender actor, GameManager.Winner winner) {
@@ -73,6 +75,8 @@ public final class AdminActions {
     public void giveBall(CommandSender actor, Player target, AbilityType type, int tier) {
         int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
         target.getInventory().addItem(plugin.abilityItems().create(type, clamped));
+        plugin.getServer().getPluginManager().callEvent(
+                new io.github.manhunt.api.event.AbilityAwardEvent(plugin, target, type, clamped, "admin"));
         audit(actor, "item " + type.id() + " T" + clamped, target.getName());
     }
 

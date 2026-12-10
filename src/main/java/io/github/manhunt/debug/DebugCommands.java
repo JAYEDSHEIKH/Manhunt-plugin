@@ -838,6 +838,11 @@ public final class DebugCommands {
         verifyTasks.clear();
     }
 
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() { // TODO(remove-debug)
+        return verifyTasks.size();
+    }
+
     // ------------------------------------------------------------------ stats / logs
 
     private int statsDump(CommandContext<CommandSourceStack> ctx) {

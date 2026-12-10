@@ -1,7 +1,12 @@
 package io.github.manhunt.gui;
 
 import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.util.ConfigMerger;
+import io.github.manhunt.util.ConfigVersion;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
@@ -13,7 +18,7 @@ import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-/** gui.yml, merged over code defaults on every load. */
+/** gui.yml, merged over the bundled defaults on every load. */
 public final class GuiConfig {
 
     private final ManhuntPlugin plugin;
@@ -26,45 +31,44 @@ public final class GuiConfig {
 
     public void load() {
         File file = new File(plugin.getDataFolder(), "gui.yml");
+        if (!file.exists()) {
+            plugin.saveResource("gui.yml", false);
+        }
+        YamlConfiguration defaults = defaults();
+        if (defaults != null) {
+            try {
+                ConfigMerger.Result result = ConfigMerger.merge(file, YamlConfiguration.loadConfiguration(file),
+                        defaults, "config-version", ConfigVersion.GUI,
+                        new File(plugin.getDataFolder(), "backups"));
+                if (result.changed()) {
+                    plugin.console().info("gui.yml: added " + result.addedKeys().size()
+                            + " key(s): " + String.join(", ", result.addedKeys()));
+                }
+                if (!result.skippedKeys().isEmpty()) {
+                    plugin.console().warn("gui.yml: could not add " + result.skippedKeys());
+                }
+            } catch (Exception ex) {
+                plugin.console().warn("Could not update gui.yml: " + ex.getMessage());
+            }
+        }
         config = YamlConfiguration.loadConfiguration(file);
         config.options().copyDefaults(true);
-        config.setDefaults(defaults());
-        try {
-            config.save(file);
-        } catch (Exception ex) {
-            plugin.console().warn("Could not save gui.yml: " + ex.getMessage());
+        if (defaults != null) {
+            config.setDefaults(defaults);
         }
     }
 
-    private static YamlConfiguration defaults() {
-        YamlConfiguration d = new YamlConfiguration();
-        d.set("titles.main", "<gold><bold>Manhunt Admin");
-        d.set("titles.hunt", "<red><bold>Hunt Control");
-        d.set("titles.players", "<yellow><bold>Players & Roles");
-        d.set("titles.items", "<aqua><bold>Items & Abilities");
-        d.set("titles.effects", "<light_purple><bold>Effects");
-        d.set("titles.settings", "<gray><bold>Settings");
-        d.set("titles.stats", "<green><bold>Stats");
-        d.set("titles.debug", "<dark_red><bold>Debug");
-        d.set("titles.help", "<blue><bold>Help / Info");
-        d.set("titles.confirm", "<red><bold>Confirm");
-        d.set("titles.paged", "<gold><bold>Select");
-        d.set("filler", "BLACK_STAINED_GLASS_PANE");
-        button(d, "back", "ARROW", "<gray>Back");
-        button(d, "close", "BARRIER", "<red>Close");
-        button(d, "prev", "PAPER", "<gray>Previous page");
-        button(d, "next", "PAPER", "<gray>Next page");
-        button(d, "confirm", "LIME_CONCRETE", "<green>Confirm");
-        button(d, "cancel", "RED_CONCRETE", "<red>Cancel");
-        d.set("sounds.click", "minecraft:ui.button.click");
-        d.set("sounds.success", "minecraft:entity.experience_orb.pickup");
-        d.set("sounds.error", "minecraft:block.note_block.bass");
-        return d;
-    }
-
-    private static void button(YamlConfiguration d, String key, String material, String name) {
-        d.set("buttons." + key + ".material", material);
-        d.set("buttons." + key + ".name", name);
+    private YamlConfiguration defaults() {
+        try (InputStream stream = plugin.getResource("gui.yml")) {
+            if (stream == null) {
+                return null;
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            plugin.console().warn("Could not read bundled gui.yml: " + ex.getMessage());
+            return null;
+        }
     }
 
     public Component title(String id) {

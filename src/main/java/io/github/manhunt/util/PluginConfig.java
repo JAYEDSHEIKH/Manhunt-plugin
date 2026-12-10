@@ -167,6 +167,36 @@ public final class PluginConfig {
         return cfg().getBoolean("stats.enabled", true);
     }
 
+    // language / integrations / feedback
+    public String language() {
+        String value = cfg().getString("language", "en");
+        return value == null || value.isBlank() ? "en" : value.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public boolean updatesCheck() {
+        return cfg().getBoolean("updates.check", false);
+    }
+
+    public boolean metricsEnabled() {
+        return cfg().getBoolean("metrics.enabled", true);
+    }
+
+    public String successSound() {
+        return cfg().getString("sounds.success", "minecraft:entity.experience_orb.pickup");
+    }
+
+    public String denySound() {
+        return cfg().getString("sounds.deny", "minecraft:block.note_block.bass");
+    }
+
+    public String docsLink() {
+        return cfg().getString("links.docs", "");
+    }
+
+    public String supportLink() {
+        return cfg().getString("links.support", "");
+    }
+
     // TODO(remove-debug)
     public boolean debugCommandsEnabled() {
         return cfg().getBoolean("debug.commands-enabled", false);

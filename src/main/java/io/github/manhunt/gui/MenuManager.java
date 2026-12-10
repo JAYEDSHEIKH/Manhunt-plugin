@@ -161,4 +161,14 @@ public final class MenuManager {
         }
         closeAll();
     }
+
+    /** Menus currently open, for diagnostics. */
+    public int openCount() {
+        return open.size();
+    }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return refreshTask == null ? 0 : 1;
+    }
 }

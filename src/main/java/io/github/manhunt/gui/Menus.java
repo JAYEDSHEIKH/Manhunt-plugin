@@ -286,9 +286,30 @@ public final class Menus {
     }
 
     public Menu help() {
-        Menu menu = new Menu(plugin, "help", 4, "manhunt.status");
+        Menu menu = new Menu(plugin, "help", 6, "manhunt.status");
         menu.set(13, button(Material.BOOK, "gui.help.title", "gui.help.lore", null));
         menu.set(20, Button.display(info(Material.NAME_TAG, "gui.help.nodes", "manhunt.admin.*")));
+        menu.set(22, button(Material.WRITABLE_BOOK, "gui.help.commands", "gui.help.commands-lore",
+                click -> click.player().performCommand("manhunt help")));
+        menu.set(24, button(Material.REDSTONE_TORCH, "gui.help.doctor", "gui.help.doctor-lore", click -> {
+            if (!click.player().hasPermission("manhunt.admin.doctor")) {
+                plugin.messages().send(click.player(), "general.no-permission");
+                return;
+            }
+            click.player().performCommand("manhunt doctor");
+        }));
+        link(menu, 30, "gui.help.docs", plugin.config().docsLink());
+        link(menu, 32, "gui.help.support", plugin.config().supportLink());
         return menu;
+    }
+
+    private void link(Menu menu, int slot, String labelKey, String url) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        Component name = text(labelKey).clickEvent(
+                net.kyori.adventure.text.event.ClickEvent.openUrl(url));
+        menu.set(slot, Button.of(Material.PAPER, name,
+                List.of(mm.deserialize("<gray>" + url)), null));
     }
 }

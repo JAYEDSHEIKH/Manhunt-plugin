@@ -87,6 +87,11 @@ public final class HudManager {
         hideAll();
     }
 
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return task == null ? 0 : 1;
+    }
+
     public static String formatDuration(long millis) {
         long seconds = Math.max(0, millis / 1000);
         long minutes = TimeUnit.SECONDS.toMinutes(seconds);

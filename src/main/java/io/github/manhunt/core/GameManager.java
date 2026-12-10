@@ -68,6 +68,7 @@ public final class GameManager implements Listener {
         state = next;
         plugin.console().info("State: " + previous + " -> " + next
                 + " (" + countRole(Role.HUNTER) + " hunters, " + countRole(Role.RUNNER) + " runners)");
+        plugin.refreshLuckPermsContexts();
     }
 
     // ------------------------------------------------------------------ roles
@@ -114,6 +115,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("player", player.getName()),
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role set: " + player.getName() + " -> " + role);
+            plugin.refreshLuckPermsContext(player);
             plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
         }
     }
@@ -137,6 +139,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("player", player.getName()),
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role removed: " + player.getName() + " <- " + role);
+            plugin.refreshLuckPermsContext(player);
             plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
             if (state == GameState.RUNNING) {
                 checkRunnerWinCondition();
@@ -189,10 +192,10 @@ public final class GameManager implements Listener {
 
     // ------------------------------------------------------------------ start
 
-    public void start(CommandSender sender) {
+    public boolean start(CommandSender sender) {
         if (state != GameState.IDLE) {
             plugin.messages().send(sender, "hunt.already-running");
-            return;
+            return false;
         }
         int hunters = countRole(Role.HUNTER);
         int runners = countRole(Role.RUNNER);
@@ -200,7 +203,7 @@ public final class GameManager implements Listener {
             plugin.messages().send(sender, "hunt.need-players",
                     Placeholder.unparsed("hunters", String.valueOf(plugin.config().minHunters())),
                     Placeholder.unparsed("runners", String.valueOf(plugin.config().minRunners())));
-            return;
+            return false;
         }
         for (UUID id : session.roles().keySet()) {
             Participant participant = plugin.participants().resolve(id); // TODO(remove-debug)
@@ -208,11 +211,12 @@ public final class GameManager implements Listener {
                 plugin.messages().send(sender, "hunt.need-players",
                         Placeholder.unparsed("hunters", String.valueOf(plugin.config().minHunters())),
                         Placeholder.unparsed("runners", String.valueOf(plugin.config().minRunners())));
-                return;
+                return false;
             }
         }
 
         beginHunt(sender);
+        return true;
     }
 
     private void beginHunt(CommandSender sender) {
@@ -236,6 +240,7 @@ public final class GameManager implements Listener {
         setState(GameState.COUNTDOWN);
         plugin.messages().send(sender, "hunt.started");
         plugin.startSequence().startCountdown();
+        plugin.getServer().getPluginManager().callEvent(new io.github.manhunt.api.event.HuntStartEvent(plugin));
     }
 
     /** Starts a hunt without countdown/head start or minimum-player validation. */
@@ -317,12 +322,12 @@ public final class GameManager implements Listener {
 
     // ------------------------------------------------------------------ end
 
-    public void stop(CommandSender sender) {
+    public boolean stop(CommandSender sender) {
         if (state == GameState.IDLE) {
             plugin.messages().send(sender, "hunt.not-running");
-            return;
+            return false;
         }
-        endHunt(Winner.NONE);
+        return endHunt(Winner.NONE);
     }
 
     public boolean endHunt(Winner winner) {
@@ -353,6 +358,8 @@ public final class GameManager implements Listener {
         if (plugin.config().statsEnabled()) {
             plugin.stats().recordHunt(winner, session, duration);
         }
+        plugin.getServer().getPluginManager().callEvent(
+                new io.github.manhunt.api.event.HuntEndEvent(plugin, winner, duration, session));
 
         cleanup();
         setState(GameState.IDLE);
@@ -436,6 +443,8 @@ public final class GameManager implements Listener {
         }
         session.eliminatedRunners().add(id);
         plugin.console().info("Runner eliminated (" + reason + "): " + name);
+        plugin.getServer().getPluginManager().callEvent(
+                new io.github.manhunt.api.event.RunnerEliminatedEvent(plugin, id, name, reason));
         checkRunnerWinCondition();
     }
 
@@ -586,5 +595,10 @@ public final class GameManager implements Listener {
         } else {
             cleanup();
         }
+    }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return tasks.size() + graceTasks.size() + (headStartTask == null ? 0 : 1);
     }
 }

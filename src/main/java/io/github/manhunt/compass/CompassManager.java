@@ -347,4 +347,9 @@ public final class CompassManager {
             updateTask = null;
         }
     }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return updateTask == null ? 0 : 1;
+    }
 }

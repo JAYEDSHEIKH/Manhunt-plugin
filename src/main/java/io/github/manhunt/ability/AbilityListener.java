@@ -53,6 +53,12 @@ public final class AbilityListener implements Listener {
             return;
         }
         int tier = plugin.abilityItems().tierOf(item);
+        io.github.manhunt.api.event.AbilityUseEvent useEvent =
+                new io.github.manhunt.api.event.AbilityUseEvent(plugin, player, type, tier);
+        plugin.getServer().getPluginManager().callEvent(useEvent);
+        if (useEvent.isCancelled()) {
+            return;
+        }
         boolean used = switch (type) {
             case DANGER_ZONE -> plugin.dangerZones().place(player, tier);
             case FLIGHT -> plugin.flight().use(player);

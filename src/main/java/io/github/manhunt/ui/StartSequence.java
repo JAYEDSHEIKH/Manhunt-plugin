@@ -124,4 +124,9 @@ public final class StartSequence {
         }
         tasks.clear();
     }
+
+    /** Scheduled tasks owned by this manager, for diagnostics. */
+    public int activeTaskCount() {
+        return tasks.size();
+    }
 }

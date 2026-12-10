@@ -5,33 +5,49 @@ import io.github.manhunt.ability.AbilityListener;
 import io.github.manhunt.ability.DangerZoneManager;
 import io.github.manhunt.ability.FlightManager;
 import io.github.manhunt.ability.MilestoneTracker;
+import io.github.manhunt.admin.AdminActions;
+import io.github.manhunt.admin.Setting;
+import io.github.manhunt.api.ManhuntApi;
+import io.github.manhunt.api.ManhuntApiImpl;
 import io.github.manhunt.command.ManhuntCommand;
 import io.github.manhunt.compass.CompassListener;
 import io.github.manhunt.compass.CompassManager;
 import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.ParticipantAccess;
-import io.github.manhunt.admin.AdminActions;
+import io.github.manhunt.debug.DebugCommands;
+import io.github.manhunt.debug.DebugGuiExtension;
+import io.github.manhunt.debug.DebugVerifyListener;
+import io.github.manhunt.debug.DummyManager;
 import io.github.manhunt.gui.GuiConfig;
 import io.github.manhunt.gui.MenuListener;
 import io.github.manhunt.gui.MenuManager;
 import io.github.manhunt.gui.Menus;
 import io.github.manhunt.hook.LuckPermsHook;
-import io.github.manhunt.debug.DebugCommands;
-import io.github.manhunt.debug.DebugVerifyListener;
-import io.github.manhunt.debug.DummyManager;
-import io.github.manhunt.debug.DebugGuiExtension;
-import io.github.manhunt.admin.Setting;
-import io.github.manhunt.util.ConfigSaver;
+import io.github.manhunt.hook.PlaceholderApiHook;
+import io.github.manhunt.metrics.BStats;
 import io.github.manhunt.perk.PerkListener;
 import io.github.manhunt.perk.PerkManager;
 import io.github.manhunt.stats.StatsManager;
 import io.github.manhunt.ui.HudManager;
 import io.github.manhunt.ui.StartSequence;
+import io.github.manhunt.update.UpdateChecker;
+import io.github.manhunt.util.ConfigMerger;
+import io.github.manhunt.util.ConfigSaver;
+import io.github.manhunt.util.ConfigVersion;
 import io.github.manhunt.util.ConsoleLogger;
+import io.github.manhunt.util.Feedback;
 import io.github.manhunt.util.Messages;
 import io.github.manhunt.util.PluginConfig;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Entry point. Wiring only. */
@@ -40,6 +56,7 @@ public final class ManhuntPlugin extends JavaPlugin {
     private ConsoleLogger console;
     private PluginConfig config;
     private Messages messages;
+    private Feedback feedback;
     private GameManager game;
     private ParticipantAccess participants;
     private CompassManager compass;
@@ -59,20 +76,24 @@ public final class ManhuntPlugin extends JavaPlugin {
     private Menus menuFactory;
     private AdminActions adminActions;
     private LuckPermsHook luckPermsHook;
+    private PlaceholderApiHook placeholderApiHook;
+    private UpdateChecker updateChecker;
+    private ManhuntApi manhuntApi;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        console = new ConsoleLogger(getComponentLogger());
+        config = new PluginConfig(this);
+        console.configure(config.debug(), config.fancyLogging());
         // TODO(remove-debug)
         if (!getConfig().contains("debug.commands-enabled")) {
             getConfig().set("debug.commands-enabled", false);
-            saveConfig();
         }
-        config = new PluginConfig(this);
+        mergeMainConfig();
+        feedback = new Feedback(this);
         messages = new Messages(this);
         messages.load();
-        console = new ConsoleLogger(getComponentLogger());
-        console.configure(config.debug(), config.fancyLogging());
 
         game = new GameManager(this);
         participants = new ParticipantAccess(this);
@@ -96,12 +117,13 @@ public final class ManhuntPlugin extends JavaPlugin {
         menus.addExtension(new DebugGuiExtension(this)); // TODO(remove-debug)
         menuFactory = new Menus(this);
         adminActions = new AdminActions(this);
-        if (getServer().getPluginManager().getPlugin("LuckPerms") != null) {
-            luckPermsHook = new LuckPermsHook(this);
-            luckPermsHook.register();
-        } else {
-            console.info("LuckPerms not found - context hook disabled.");
-        }
+
+        registerHooks();
+        registerApi();
+
+        updateChecker = new UpdateChecker(this);
+        updateChecker.start();
+        BStats.start(this);
 
         registerListeners();
         registerCommands();
@@ -110,9 +132,9 @@ public final class ManhuntPlugin extends JavaPlugin {
         hud.start();
 
         console.banner(getPluginMeta().getVersion());
-        console.success("Config loaded         (config.yml, messages.yml)");
+        console.success("Config loaded         (config.yml, gui.yml, lang/" + config.language() + ".yml)");
         console.success("Commands registered   (/manhunt, /mh)");
-        console.success("Listeners registered  (5)");
+        console.success("Listeners registered  (" + listenerCount() + ")");
         console.success("Ready");
         if (config.debugCommandsEnabled()) { // TODO(remove-debug)
             console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
@@ -122,6 +144,62 @@ public final class ManhuntPlugin extends JavaPlugin {
         } else { // TODO(remove-debug)
             console.info("Debug commands disabled (debug.commands-enabled=false).");
         }
+    }
+
+    private void mergeMainConfig() {
+        File file = new File(getDataFolder(), "config.yml");
+        YamlConfiguration user = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration defaults = resourceConfig("config.yml");
+        if (defaults == null) {
+            return;
+        }
+        try {
+            ConfigMerger.Result result = ConfigMerger.merge(file, user, defaults, "config-version",
+                    ConfigVersion.CONFIG, new File(getDataFolder(), "backups"));
+            if (result.changed()) {
+                console.info("config.yml: added " + result.addedKeys().size()
+                        + " key(s): " + String.join(", ", result.addedKeys()));
+                reloadConfig();
+            }
+            if (!result.skippedKeys().isEmpty()) {
+                console.warn("config.yml: could not add " + result.skippedKeys());
+            }
+        } catch (IOException ex) {
+            console.warn("Could not update config.yml: " + ex.getMessage());
+        }
+    }
+
+    private YamlConfiguration resourceConfig(String name) {
+        try (InputStream stream = getResource(name)) {
+            if (stream == null) {
+                return null;
+            }
+            return YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            console.warn("Could not read bundled " + name + ": " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private void registerHooks() {
+        if (getServer().getPluginManager().getPlugin("LuckPerms") != null) {
+            luckPermsHook = new LuckPermsHook(this);
+            luckPermsHook.register();
+        } else {
+            console.info("LuckPerms not found - context hook disabled.");
+        }
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            placeholderApiHook = new PlaceholderApiHook(this);
+            placeholderApiHook.register();
+        } else {
+            console.info("PlaceholderAPI not found - placeholders disabled.");
+        }
+    }
+
+    private void registerApi() {
+        manhuntApi = new ManhuntApiImpl(this);
+        getServer().getServicesManager().register(ManhuntApi.class, manhuntApi, this, ServicePriority.Normal);
+        console.success("API registered        (ManhuntApi)");
     }
 
     private void registerListeners() {
@@ -134,6 +212,12 @@ public final class ManhuntPlugin extends JavaPlugin {
         manager.registerEvents(dummies, this); // TODO(remove-debug)
         manager.registerEvents(debugVerify, this); // TODO(remove-debug)
         manager.registerEvents(new MenuListener(this), this);
+        manager.registerEvents(updateChecker, this);
+    }
+
+    private int listenerCount() {
+        // 7 always-on (game, compass, perk, ability, milestone, menu, update) + 2 debug.
+        return 7 + (dummies == null ? 0 : 1) + (debugVerify == null ? 0 : 1);
     }
 
     private void registerCommands() {
@@ -145,9 +229,11 @@ public final class ManhuntPlugin extends JavaPlugin {
     public void reload() {
         config.reload();
         messages.load();
+        guiConfig.load();
         console.configure(config.debug(), config.fancyLogging());
         compass.startTask();
         compass.refreshItems();
+        updateChecker.start();
         if (game.state() != io.github.manhunt.core.GameState.IDLE) {
             var session = game.session();
             int perTier = config.diamondsPerTier();
@@ -157,6 +243,10 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (updateChecker != null) {
+            updateChecker.shutdown();
+        }
+        BStats.shutdown();
         if (game != null) {
             game.shutdown();
         }
@@ -168,6 +258,9 @@ public final class ManhuntPlugin extends JavaPlugin {
         }
         if (menus != null) {
             menus.shutdown();
+        }
+        if (placeholderApiHook != null) {
+            placeholderApiHook.unregisterExpansion();
         }
         if (luckPermsHook != null) {
             luckPermsHook.unregister();
@@ -184,10 +277,32 @@ public final class ManhuntPlugin extends JavaPlugin {
         if (stats != null) {
             stats.save();
         }
+        getServer().getServicesManager().unregisterAll(this);
         if (console != null) {
             console.success("Disabled");
         }
     }
+
+    // ------------------------------------------------------------------ contexts
+
+    /** Refreshes LuckPerms contexts for every online player (no-op without LuckPerms). */
+    public void refreshLuckPermsContexts() {
+        if (luckPermsHook == null) {
+            return;
+        }
+        for (Player player : getServer().getOnlinePlayers()) {
+            luckPermsHook.signalContextUpdate(player);
+        }
+    }
+
+    /** Refreshes the LuckPerms context of one player (no-op without LuckPerms). */
+    public void refreshLuckPermsContext(Player player) {
+        if (luckPermsHook != null && player != null) {
+            luckPermsHook.signalContextUpdate(player);
+        }
+    }
+
+    // ------------------------------------------------------------------ accessors
 
     public ConsoleLogger console() {
         return console;
@@ -199,6 +314,10 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public Messages messages() {
         return messages;
+    }
+
+    public Feedback feedback() {
+        return feedback;
     }
 
     public GameManager game() {
@@ -253,6 +372,10 @@ public final class ManhuntPlugin extends JavaPlugin {
         return debugVerify;
     }
 
+    public DebugCommands debugCommands() { // TODO(remove-debug)
+        return debugCommands;
+    }
+
     public GuiConfig guiConfig() {
         return guiConfig;
     }
@@ -269,12 +392,30 @@ public final class ManhuntPlugin extends JavaPlugin {
         return adminActions;
     }
 
+    public LuckPermsHook luckPermsHook() {
+        return luckPermsHook;
+    }
+
+    public PlaceholderApiHook placeholderApiHook() {
+        return placeholderApiHook;
+    }
+
+    public UpdateChecker updateChecker() {
+        return updateChecker;
+    }
+
+    public ManhuntApi manhuntApi() {
+        return manhuntApi;
+    }
+
     public void saveConfigPreservingComments() {
         try {
             List<String> paths = new java.util.ArrayList<>(
                     Setting.ALL.stream().map(Setting::path).toList());
-            paths.add("debug.commands-enabled");
-            ConfigSaver.save(new java.io.File(getDataFolder(), "config.yml"), getConfig(), paths);
+            paths.addAll(List.of("config-version", "language", "updates.check", "metrics.enabled",
+                    "sounds.success", "sounds.deny", "links.docs", "links.support",
+                    "debug.commands-enabled"));
+            ConfigSaver.save(new File(getDataFolder(), "config.yml"), getConfig(), paths);
             console.success("Saved config.yml (comments preserved).");
         } catch (Exception ex) {
             console.error("Could not save config.yml: " + ex.getMessage());

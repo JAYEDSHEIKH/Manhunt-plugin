@@ -5,7 +5,7 @@ api-version: '26.3'
 description: Manhunt with hunter compasses, perks, and ability balls
 authors: [Manhunt]
 prefix: Manhunt
-softdepend: [LuckPerms]
+softdepend: [LuckPerms, PlaceholderAPI]
 
 permissions:
   manhunt.admin:
@@ -18,6 +18,7 @@ permissions:
       manhunt.admin.items: true
       manhunt.admin.effects: true
       manhunt.admin.settings: true
+      manhunt.admin.doctor: true
       manhunt.debug: true
   manhunt.admin.gui:
     description: Open the Manhunt admin GUI
@@ -36,6 +37,9 @@ permissions:
     default: false
   manhunt.admin.settings:
     description: Edit config.yml through the GUI/commands
+    default: false
+  manhunt.admin.doctor:
+    description: Run Manhunt diagnostics
     default: false
   manhunt.debug:
     description: Temporary developer test commands

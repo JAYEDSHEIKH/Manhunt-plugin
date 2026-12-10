@@ -44,6 +44,27 @@ public final class LuckPermsHook implements ContextCalculator<Player> {
         }
     }
 
+    public boolean isRegistered() {
+        return registered;
+    }
+
+    /**
+     * Asks LuckPerms to recalculate a player's contexts immediately. Rules using
+     * manhunt:role or manhunt:state therefore apply without waiting for a cache
+     * expiry. All LuckPerms API calls stay inside this class.
+     */
+    public void signalContextUpdate(Player player) {
+        if (!registered || luckPerms == null || player == null || !player.isOnline()) {
+            return;
+        }
+        try {
+            luckPerms.getContextManager().signalContextUpdate(player);
+        } catch (RuntimeException ex) {
+            plugin.console().debug("LuckPerms context update failed for "
+                    + player.getName() + ": " + ex.getMessage());
+        }
+    }
+
     @Override
     public void calculate(Player player, ContextConsumer consumer) {
         consumer.accept("manhunt:state", stateId(plugin.game().state()));

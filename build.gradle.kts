@@ -1,33 +1,49 @@
 plugins {
     java
+    id("com.gradleup.shadow") version "9.6.1"
     id("xyz.jpenilla.run-paper") version "3.1.0"
 }
 
 group = "io.github.manhunt"
-version = "dev-beta-5"
+version = "dev-beta-6"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }
+    maven("https://repo.extendedclip.com/releases/") { name = "placeholderapi" }
     mavenCentral()
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.273-stable")
     compileOnly("net.luckperms:api:5.4")
+    compileOnly("me.clip:placeholderapi:2.12.3")
+    implementation("org.bstats:bstats-bukkit:3.2.1")
 }
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 }
 
+val pluginVersion = version.toString()
+
 tasks {
     processResources {
-        filesMatching("plugin.yml") { expand("version" to project.version) }
+        filesMatching("plugin.yml") { expand("version" to pluginVersion) }
     }
     runServer {
         minecraftVersion("26.3")
     }
     withType<JavaCompile> {
         options.encoding = "UTF-8"
+    }
+    jar {
+        archiveClassifier.set("plain")
+    }
+    shadowJar {
+        archiveClassifier.set("")
+        relocate("org.bstats", "io.github.manhunt.libs.bstats")
+    }
+    build {
+        dependsOn(shadowJar)
     }
 }
