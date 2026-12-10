@@ -34,30 +34,33 @@ public final class ManhuntCommand {
     }
 
     public LiteralCommandNode<CommandSourceStack> build() {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("manhunt");
-        root.then(admin(roleNode("hunter", Role.HUNTER)));
-        root.then(admin(roleNode("runner", Role.RUNNER)));
-        root.then(admin(Commands.literal("list").executes(this::listRoles)));
-        root.then(admin(Commands.literal("start").executes(ctx -> {
-            plugin.game().start(ctx.getSource().getSender());
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("manhunt")
+                .executes(this::openMenu);
+        root.then(Commands.literal("menu")
+                .then(Commands.literal("open").executes(this::openMenu)));
+        root.then(node(roleNode("hunter", Role.HUNTER), "manhunt.admin.roles"));
+        root.then(node(roleNode("runner", Role.RUNNER), "manhunt.admin.roles"));
+        root.then(node(Commands.literal("list").executes(this::listRoles), "manhunt.admin.roles"));
+        root.then(node(Commands.literal("start").executes(ctx -> {
+            plugin.adminActions().start(ctx.getSource().getSender());
             return 1;
-        })));
-        root.then(admin(Commands.literal("stop").executes(ctx -> {
-            plugin.game().stop(ctx.getSource().getSender());
+        }), "manhunt.admin.hunt"));
+        root.then(node(Commands.literal("stop").executes(ctx -> {
+            plugin.adminActions().stop(ctx.getSource().getSender());
             return 1;
-        })));
-        root.then(admin(effectNode()));
+        }), "manhunt.admin.hunt"));
+        root.then(node(effectNode(), "manhunt.admin.effects"));
         root.then(Commands.literal("compass")
                 .requires(src -> src.getSender() instanceof Player)
                 .executes(this::compass));
         root.then(Commands.literal("status")
                 .requires(src -> src.getSender().hasPermission("manhunt.status"))
                 .executes(this::status));
-        root.then(admin(Commands.literal("reload").executes(ctx -> {
-            plugin.reload();
+        root.then(node(Commands.literal("reload").executes(ctx -> {
+            plugin.adminActions().reload(ctx.getSource().getSender());
             plugin.messages().send(ctx.getSource().getSender(), "general.reloaded");
             return 1;
-        })));
+        }), "manhunt.admin.settings"));
         if (debug != null) {
             try {
                 debug.attach(root); // TODO(remove-debug)
@@ -67,6 +70,24 @@ public final class ManhuntCommand {
             }
         }
         return root.build();
+    }
+
+    private int openMenu(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getSender() instanceof Player player)) {
+            plugin.messages().send(ctx.getSource().getSender(), "general.player-only");
+            return 0;
+        }
+        if (player.hasPermission("manhunt.admin.gui")) {
+            plugin.menus().open(player, plugin.menuFactory().main(player));
+        } else {
+            plugin.menus().open(player, plugin.menuFactory().statusView());
+        }
+        return 1;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> node(
+            LiteralArgumentBuilder<CommandSourceStack> builder, String permission) {
+        return builder.requires(src -> src.getSender().hasPermission(permission));
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> roleNode(String name, Role role) {

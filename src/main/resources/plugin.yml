@@ -5,14 +5,41 @@ api-version: '26.3'
 description: Manhunt with hunter compasses, perks, and ability balls
 authors: [Manhunt]
 prefix: Manhunt
+softdepend: [LuckPerms]
 
 permissions:
   manhunt.admin:
-    description: Control hunts, roles, effects, and debug tools
+    description: Full Manhunt admin access
+    default: op
+    children:
+      manhunt.admin.gui: true
+      manhunt.admin.hunt: true
+      manhunt.admin.roles: true
+      manhunt.admin.items: true
+      manhunt.admin.effects: true
+      manhunt.admin.settings: true
+      manhunt.debug: true
+  manhunt.admin.gui:
+    description: Open the Manhunt admin GUI
+    default: false
+  manhunt.admin.hunt:
+    description: Start, stop and reset hunts
+    default: false
+  manhunt.admin.roles:
+    description: Assign and remove hunt roles
+    default: false
+  manhunt.admin.items:
+    description: Give compasses, ability balls and kits
+    default: false
+  manhunt.admin.effects:
+    description: Manage persistent perks
+    default: false
+  manhunt.admin.settings:
+    description: Edit config.yml through the GUI/commands
+    default: false
+  manhunt.debug:
+    description: Temporary developer test commands
     default: op
   manhunt.status:
     description: View hunt status
     default: true
-  manhunt.debug:
-    description: Temporary developer test commands
-    default: op

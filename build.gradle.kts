@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "io.github.manhunt"
-version = "dev-beta-4"
+version = "dev-beta-5"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }
@@ -13,6 +13,7 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.273-stable")
+    compileOnly("net.luckperms:api:5.4")
 }
 
 java {

@@ -10,9 +10,18 @@ import io.github.manhunt.compass.CompassListener;
 import io.github.manhunt.compass.CompassManager;
 import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.ParticipantAccess;
+import io.github.manhunt.admin.AdminActions;
+import io.github.manhunt.gui.GuiConfig;
+import io.github.manhunt.gui.MenuListener;
+import io.github.manhunt.gui.MenuManager;
+import io.github.manhunt.gui.Menus;
+import io.github.manhunt.hook.LuckPermsHook;
 import io.github.manhunt.debug.DebugCommands;
 import io.github.manhunt.debug.DebugVerifyListener;
 import io.github.manhunt.debug.DummyManager;
+import io.github.manhunt.debug.DebugGuiExtension;
+import io.github.manhunt.admin.Setting;
+import io.github.manhunt.util.ConfigSaver;
 import io.github.manhunt.perk.PerkListener;
 import io.github.manhunt.perk.PerkManager;
 import io.github.manhunt.stats.StatsManager;
@@ -45,6 +54,11 @@ public final class ManhuntPlugin extends JavaPlugin {
     private DummyManager dummies;
     private DebugCommands debugCommands;
     private DebugVerifyListener debugVerify;
+    private GuiConfig guiConfig;
+    private MenuManager menus;
+    private Menus menuFactory;
+    private AdminActions adminActions;
+    private LuckPermsHook luckPermsHook;
 
     @Override
     public void onEnable() {
@@ -75,6 +89,19 @@ public final class ManhuntPlugin extends JavaPlugin {
         debugVerify = new DebugVerifyListener(this, debugCommands); // TODO(remove-debug)
         stats = new StatsManager(this);
         stats.load();
+        guiConfig = new GuiConfig(this);
+        guiConfig.load();
+        menus = new MenuManager(this);
+        menus.start();
+        menus.addExtension(new DebugGuiExtension(this)); // TODO(remove-debug)
+        menuFactory = new Menus(this);
+        adminActions = new AdminActions(this);
+        if (getServer().getPluginManager().getPlugin("LuckPerms") != null) {
+            luckPermsHook = new LuckPermsHook(this);
+            luckPermsHook.register();
+        } else {
+            console.info("LuckPerms not found - context hook disabled.");
+        }
 
         registerListeners();
         registerCommands();
@@ -106,6 +133,7 @@ public final class ManhuntPlugin extends JavaPlugin {
         manager.registerEvents(milestones, this);
         manager.registerEvents(dummies, this); // TODO(remove-debug)
         manager.registerEvents(debugVerify, this); // TODO(remove-debug)
+        manager.registerEvents(new MenuListener(this), this);
     }
 
     private void registerCommands() {
@@ -137,6 +165,12 @@ public final class ManhuntPlugin extends JavaPlugin {
         }
         if (debugCommands != null) { // TODO(remove-debug)
             debugCommands.shutdown();
+        }
+        if (menus != null) {
+            menus.shutdown();
+        }
+        if (luckPermsHook != null) {
+            luckPermsHook.unregister();
         }
         if (compass != null) {
             compass.shutdown();
@@ -217,5 +251,33 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public DebugVerifyListener debugVerify() {
         return debugVerify;
+    }
+
+    public GuiConfig guiConfig() {
+        return guiConfig;
+    }
+
+    public MenuManager menus() {
+        return menus;
+    }
+
+    public Menus menuFactory() {
+        return menuFactory;
+    }
+
+    public AdminActions adminActions() {
+        return adminActions;
+    }
+
+    public void saveConfigPreservingComments() {
+        try {
+            List<String> paths = new java.util.ArrayList<>(
+                    Setting.ALL.stream().map(Setting::path).toList());
+            paths.add("debug.commands-enabled");
+            ConfigSaver.save(new java.io.File(getDataFolder(), "config.yml"), getConfig(), paths);
+            console.success("Saved config.yml (comments preserved).");
+        } catch (Exception ex) {
+            console.error("Could not save config.yml: " + ex.getMessage());
+        }
     }
 }

@@ -1,0 +1,160 @@
+package io.github.manhunt.gui;
+
+import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.util.Keys;
+import java.util.HashMap;
+import java.util.Map;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+
+/** Base inventory menu. */
+public class Menu {
+
+    protected final ManhuntPlugin plugin;
+    private final String id;
+    private final int rows;
+    private String permission;
+    private boolean liveRefresh;
+    private Menu parent;
+    private final Map<Integer, Button> buttons = new HashMap<>();
+    private MenuHolder holder;
+    private Inventory inventory;
+    private Player viewer;
+
+    public Menu(ManhuntPlugin plugin, String id, int rows, String permission) {
+        this.plugin = plugin;
+        this.id = id;
+        this.rows = Math.max(1, Math.min(6, rows));
+        this.permission = permission;
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public int rows() {
+        return rows;
+    }
+
+    public String permission() {
+        return permission;
+    }
+
+    public void permission(String permission) {
+        this.permission = permission;
+    }
+
+    public boolean liveRefresh() {
+        return liveRefresh;
+    }
+
+    public void liveRefresh(boolean liveRefresh) {
+        this.liveRefresh = liveRefresh;
+    }
+
+    public Menu parent() {
+        return parent;
+    }
+
+    public void parent(Menu parent) {
+        this.parent = parent;
+    }
+
+    public Inventory inventory() {
+        return inventory;
+    }
+
+    protected void build() {
+    }
+
+    public void render() {
+        if (holder == null) {
+            holder = new MenuHolder(this);
+            inventory = Bukkit.createInventory(holder, rows * 9, plugin.guiConfig().title(id));
+            holder.inventory(inventory);
+        }
+        buttons.clear();
+        inventory.clear();
+        frame();
+        build();
+        buttons.forEach((slot, button) -> inventory.setItem(slot, tag(button.item())));
+    }
+
+    public void refresh() {
+        if (inventory == null) {
+            return;
+        }
+        Map<Integer, Button> copy = new HashMap<>(buttons);
+        inventory.clear();
+        frame();
+        buttons.clear();
+        buttons.putAll(copy);
+        build();
+        buttons.forEach((slot, button) -> inventory.setItem(slot, tag(button.item())));
+    }
+
+    protected void frame() {
+        Button filler = plugin.guiConfig().fillerButton();
+        for (int slot = 0; slot < rows * 9; slot++) {
+            if (slot < 9 || slot >= (rows - 1) * 9 || slot % 9 == 0 || slot % 9 == 8) {
+                set(slot, filler);
+            }
+        }
+        if (parent != null) {
+            set((rows - 1) * 9, plugin.guiConfig().button("back",
+                    click -> plugin.menus().open(click.player(), parent)));
+        }
+        set(rows * 9 - 1, plugin.guiConfig().button("close", click -> click.player().closeInventory()));
+    }
+
+    public void set(int slot, Button button) {
+        if (button == null) {
+            buttons.remove(slot);
+            if (inventory != null) {
+                inventory.setItem(slot, null);
+            }
+            return;
+        }
+        buttons.put(slot, button);
+        if (inventory != null) {
+            inventory.setItem(slot, tag(button.item()));
+        }
+    }
+
+    public Button get(int slot) {
+        return buttons.get(slot);
+    }
+
+    public void onClick(GuiClick click) {
+        Button button = buttons.get(click.slot());
+        if (button != null && button.action() != null) {
+            button.action().accept(click);
+        }
+    }
+
+    private ItemStack tag(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return stack;
+        }
+        ItemStack copy = stack.clone();
+        copy.editMeta(meta -> meta.getPersistentDataContainer()
+                .set(Keys.MENU_ITEM, PersistentDataType.BYTE, (byte) 1));
+        return copy;
+    }
+
+    public Component title() {
+        return plugin.guiConfig().title(id);
+    }
+
+    public Player viewer() {
+        return viewer;
+    }
+
+    public void viewer(Player viewer) {
+        this.viewer = viewer;
+    }
+}

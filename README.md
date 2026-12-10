@@ -1,4 +1,4 @@
-# Manhunt (Dev Beta 4)
+# Manhunt (Dev Beta 5)
 
 A Manhunt plugin for **PaperMC 26.3** (Java 25): hunter compasses, persistent perks,
 head start, win conditions, a live HUD, stats, and two "ability balls" (Danger Zone and Flight).

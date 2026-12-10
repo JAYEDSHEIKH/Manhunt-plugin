@@ -1,0 +1,136 @@
+package io.github.manhunt.admin;
+
+import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.ability.AbilityType;
+import io.github.manhunt.core.GameManager;
+import io.github.manhunt.core.Role;
+import java.util.List;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffectType;
+
+/** One action layer shared by commands and the GUI. */
+public final class AdminActions {
+
+    private final ManhuntPlugin plugin;
+
+    public AdminActions(ManhuntPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void start(CommandSender actor) {
+        plugin.game().start(actor);
+        audit(actor, "hunt start", "-");
+    }
+
+    public void stop(CommandSender actor) {
+        plugin.game().stop(actor);
+        audit(actor, "hunt stop", "-");
+    }
+
+    public void win(CommandSender actor, GameManager.Winner winner) {
+        plugin.game().endHunt(winner);
+        audit(actor, "hunt win", winner.name());
+    }
+
+    public void reset(CommandSender actor) {
+        plugin.game().shutdown();
+        audit(actor, "hunt reset", "-");
+    }
+
+    public void addRole(CommandSender actor, List<Player> players, Role role) {
+        plugin.game().addToRole(players, role, actor);
+        audit(actor, "role add " + role, names(players));
+    }
+
+    public void removeRole(CommandSender actor, List<Player> players, Role role) {
+        plugin.game().removeFromRole(players, role, actor);
+        audit(actor, "role remove " + role, names(players));
+    }
+
+    public void allHunters(CommandSender actor) {
+        List<Player> players = List.copyOf(plugin.getServer().getOnlinePlayers());
+        plugin.game().addToRole(players, Role.HUNTER, actor);
+        audit(actor, "role all hunters", names(players));
+    }
+
+    public void cycleRole(CommandSender actor, Player player) {
+        Role role = plugin.game().session().roleOf(player.getUniqueId());
+        if (role == null) {
+            addRole(actor, List.of(player), Role.HUNTER);
+        } else if (role == Role.HUNTER) {
+            addRole(actor, List.of(player), Role.RUNNER);
+        } else {
+            removeRole(actor, List.of(player), Role.RUNNER);
+        }
+    }
+
+    public void giveCompass(CommandSender actor, Player target) {
+        plugin.compass().giveCompass(target);
+        audit(actor, "item compass", target.getName());
+    }
+
+    public void giveBall(CommandSender actor, Player target, AbilityType type, int tier) {
+        int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
+        target.getInventory().addItem(plugin.abilityItems().create(type, clamped));
+        audit(actor, "item " + type.id() + " T" + clamped, target.getName());
+    }
+
+    public void giveKit(CommandSender actor, Player target, int tier) {
+        plugin.compass().giveCompass(target);
+        for (AbilityType type : AbilityType.values()) {
+            giveBall(actor, target, type, tier);
+        }
+    }
+
+    public void givePerk(CommandSender actor, Player target, PotionEffectType type, int amplifier) {
+        plugin.perks().give(target, type, amplifier);
+        audit(actor, "perk give " + type.getKey().getKey() + " " + amplifier, target.getName());
+    }
+
+    public void clearPerks(CommandSender actor, Player target, PotionEffectType type) {
+        plugin.perks().clear(target, type);
+        audit(actor, "perk clear " + (type == null ? "all" : type.getKey().getKey()), target.getName());
+    }
+
+    public void setSetting(CommandSender actor, String path, Object value) {
+        plugin.getConfig().set(path, value);
+        audit(actor, "setting " + path, String.valueOf(value));
+    }
+
+    public void saveSettings(CommandSender actor) {
+        plugin.saveConfigPreservingComments();
+        audit(actor, "settings save", "config.yml");
+    }
+
+    public void reload(CommandSender actor) {
+        plugin.reload();
+        audit(actor, "settings reload", "config.yml");
+    }
+
+    public void resetSetting(CommandSender actor, String path, Object value) {
+        plugin.getConfig().set(path, value);
+        audit(actor, "setting reset " + path, String.valueOf(value));
+    }
+
+    public void statsReset(CommandSender actor) {
+        plugin.stats().debugReset();
+        audit(actor, "stats reset", "stats.yml");
+    }
+
+    public void scenario(CommandSender actor, String scenario) {
+        audit(actor, "debug scenario", scenario);
+    }
+
+    public void debugAction(CommandSender actor, String action, String target) {
+        audit(actor, "debug " + action, target);
+    }
+
+    private void audit(CommandSender actor, String what, String target) {
+        plugin.console().info("AUDIT " + actor.getName() + " | " + what + " | " + target);
+    }
+
+    private static String names(List<Player> players) {
+        return players.stream().map(Player::getName).reduce((a, b) -> a + "," + b).orElse("-");
+    }
+}
