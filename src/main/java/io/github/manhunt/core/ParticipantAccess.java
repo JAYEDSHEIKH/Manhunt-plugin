@@ -11,8 +11,8 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 /**
- * Resolves participant UUIDs to real players or debug dummies. Real players
- * behave exactly as before; the dummy fallback is supplied by the debug package.
+ * Resolves participant UUIDs to real players, with optional fallback resolvers
+ * supplied by extensions.
  */
 public final class ParticipantAccess {
 
@@ -59,15 +59,15 @@ public final class ParticipantAccess {
     }
 
     private final ManhuntPlugin plugin;
-    private Function<UUID, Participant> dummyResolver; // TODO(remove-debug)
+    private final List<Function<UUID, Participant>> fallbackResolvers = new ArrayList<>();
 
     public ParticipantAccess(ManhuntPlugin plugin) {
         this.plugin = plugin;
     }
 
-    // TODO(remove-debug)
-    public void setDummyResolver(Function<UUID, Participant> resolver) {
-        this.dummyResolver = resolver;
+    /** Adds a non-player participant resolver (used by optional extensions). */
+    public void addFallbackResolver(Function<UUID, Participant> resolver) {
+        fallbackResolvers.add(resolver);
     }
 
     public Participant resolve(UUID id) {
@@ -75,7 +75,13 @@ public final class ParticipantAccess {
         if (player != null && player.isOnline()) {
             return new PlayerParticipant(player);
         }
-        return dummyResolver == null ? null : dummyResolver.apply(id); // TODO(remove-debug)
+        for (Function<UUID, Participant> resolver : fallbackResolvers) {
+            Participant participant = resolver.apply(id);
+            if (participant != null) {
+                return participant;
+            }
+        }
+        return null;
     }
 
     /** Every assigned participant that currently exists. */
@@ -100,7 +106,7 @@ public final class ParticipantAccess {
         return result;
     }
 
-    /** Living, non-eliminated runners (real players and dummies). */
+    /** Living, non-eliminated runners. */
     public List<Participant> runners() {
         List<Participant> result = new ArrayList<>();
         HuntSession session = plugin.game().session();
@@ -114,7 +120,7 @@ public final class ParticipantAccess {
         return result;
     }
 
-    /** Valid hunters (real players and dummies). */
+    /** Valid hunters. */
     public List<Participant> hunters() {
         List<Participant> result = new ArrayList<>();
         HuntSession session = plugin.game().session();

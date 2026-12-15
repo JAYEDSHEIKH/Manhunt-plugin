@@ -54,11 +54,6 @@ public final class StartSequence {
         playBeginEffects(participants());
     }
 
-    // TODO(remove-debug)
-    public void debugPlayBeginEffects(Player player) {
-        playBeginEffects(java.util.List.of(player));
-    }
-
     private void playBeginEffects(Iterable<Player> players) {
         for (Player player : players) {
             if (!player.isOnline()) {

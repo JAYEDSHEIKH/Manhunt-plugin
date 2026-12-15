@@ -1,8 +1,13 @@
 package io.github.manhunt.admin;
 
 import io.github.manhunt.ManhuntPlugin;
+import io.github.manhunt.core.GameState;
+import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Participant;
 import io.github.manhunt.hook.LuckPermsHook;
 import io.github.manhunt.hook.PlaceholderApiHook;
+import io.github.manhunt.hook.SpinIntegration;
+import io.github.manhunt.perk.Perk;
 import io.github.manhunt.util.ConfigValidator;
 import java.io.File;
 import java.io.IOException;
@@ -12,11 +17,17 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffectType;
 
 /** Runtime diagnostics for /manhunt doctor. */
 public final class Doctor {
@@ -76,24 +87,152 @@ public final class Doctor {
         lines.add(msg("doctor.counts",
                 Placeholder.unparsed("tasks", String.valueOf(activeTasks())),
                 Placeholder.unparsed("menus", String.valueOf(plugin.menus().openCount())),
-                Placeholder.unparsed("zones", String.valueOf(plugin.game().session().activeZones().size())),
-                Placeholder.unparsed("dummies", String.valueOf(plugin.dummies().dummies().size()))));
-        lines.add(msg("doctor.debug-flag", Placeholder.component("state",
-                plugin.messages().raw(plugin.config().debugCommandsEnabled()
-                        ? "doctor.enabled" : "doctor.disabled")))); // TODO(remove-debug)
+                Placeholder.unparsed("zones", String.valueOf(plugin.game().session().activeZones().size()))));
+        if (plugin.huntExtension() != null) {
+            for (Map.Entry<String, String> entry : plugin.huntExtension().diagnostics().entrySet()) {
+                lines.add(msg("doctor.extension",
+                        Placeholder.unparsed("label", entry.getKey()),
+                        Placeholder.unparsed("value", entry.getValue())));
+            }
+        }
         return lines;
     }
 
+    public void verify(CommandSender sender) {
+        List<String[]> failures = new ArrayList<>();
+        checkRule(sender, "compass", compassFailure(), failures);
+        checkRule(sender, "leftovers", leftoversFailure(), failures);
+        checkRule(sender, "perks", perksFailure(), failures);
+        if (failures.isEmpty()) {
+            plugin.messages().send(sender, "doctor.verify.summary-pass");
+        }
+        plugin.console().info("verify: " + (failures.isEmpty()
+                ? "PASS"
+                : "FAIL " + failures.stream()
+                        .map(failure -> failure[0] + "=" + failure[1])
+                        .reduce((a, b) -> a + "; " + b)
+                        .orElse("")));
+    }
+
+    public void compass(CommandSender sender, Player hunter) {
+        Participant target = plugin.compass().resolveTarget(hunter);
+        if (target == null) {
+            plugin.messages().send(sender, "compass.no-target");
+            return;
+        }
+        boolean live = target.world().equals(hunter.getWorld());
+        Location lastKnown = plugin.compass().lastKnownLocation(target.uuid(), hunter.getWorld());
+        Location aim = live ? target.location() : lastKnown;
+        String mode = live ? "live" : (lastKnown == null ? "none" : "last-known");
+        String world = aim == null ? hunter.getWorld().getName() : aim.getWorld().getName();
+        String distance = live
+                ? String.valueOf(Math.round(Math.sqrt(target.location().distanceSquared(hunter.getLocation()))))
+                : "?";
+        plugin.messages().send(sender, "doctor.compass.info",
+                Placeholder.unparsed("hunter", hunter.getName()),
+                Placeholder.unparsed("target", target.displayName()),
+                Placeholder.unparsed("mode", mode),
+                Placeholder.unparsed("world", world),
+                Placeholder.unparsed("distance", distance));
+    }
+
+    private void checkRule(CommandSender sender, String ruleId, String failure, List<String[]> failures) {
+        String rule = plugin.messages().string("doctor.verify.rule." + ruleId);
+        if (failure == null) {
+            plugin.messages().send(sender, "doctor.verify.pass", Placeholder.unparsed("rule", rule));
+        } else {
+            failures.add(new String[]{rule, failure});
+            plugin.messages().send(sender, "doctor.verify.fail",
+                    Placeholder.unparsed("rule", rule), Placeholder.unparsed("details", failure));
+        }
+    }
+
+    private String compassFailure() {
+        HuntSession session = plugin.game().session();
+        List<String> failures = new ArrayList<>();
+        if (plugin.game().isHuntActive()) {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                if (session.isHunter(player.getUniqueId())) {
+                    int count = plugin.compass().trackerCount(player);
+                    if (count != 1) {
+                        failures.add(player.getName() + "=" + count);
+                    }
+                }
+            }
+        } else {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                int count = plugin.compass().trackerCount(player);
+                if (count != 0) {
+                    failures.add(player.getName() + "=" + count);
+                }
+            }
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private String leftoversFailure() {
+        if (plugin.game().state() != GameState.IDLE) {
+            return null;
+        }
+        List<String> failures = new ArrayList<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            int balls = countBalls(player);
+            if (balls > 0) {
+                failures.add(player.getName() + " balls=" + balls);
+            }
+            Set<PotionEffectType> effects = plugin.perks().appliedEffects(player.getUniqueId());
+            if (!effects.isEmpty()) {
+                failures.add(player.getName() + " effects=" + effects);
+            }
+        }
+        if (!plugin.game().session().activeZones().isEmpty()) {
+            failures.add("zones=" + plugin.game().session().activeZones().size());
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private String perksFailure() {
+        if (!plugin.game().isHuntActive()) {
+            return null;
+        }
+        List<String> failures = new ArrayList<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            if (plugin.game().session().roleOf(player.getUniqueId()) == null) {
+                continue;
+            }
+            List<Perk> assigned = plugin.perks().perksOf(player.getUniqueId());
+            Set<PotionEffectType> applied = plugin.perks().appliedEffects(player.getUniqueId());
+            for (Perk perk : assigned) {
+                if (!applied.contains(perk.type())) {
+                    failures.add(player.getName() + " missing " + effectName(perk.type()));
+                }
+            }
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private int countBalls(Player player) {
+        int count = 0;
+        for (ItemStack stack : player.getInventory().getContents()) {
+            if (plugin.abilityItems().isAbility(stack)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private int activeTasks() {
-        return plugin.game().activeTaskCount()
+        int tasks = plugin.game().activeTaskCount()
                 + plugin.compass().activeTaskCount()
                 + plugin.hud().activeTaskCount()
                 + plugin.menus().activeTaskCount()
-                + plugin.dummies().activeTaskCount()
                 + plugin.dangerZones().activeTaskCount()
                 + plugin.startSequence().activeTaskCount()
-                + plugin.flight().activeTaskCount()
-                + (plugin.debugCommands() == null ? 0 : plugin.debugCommands().activeTaskCount());
+                + plugin.flight().activeTaskCount();
+        if (plugin.huntExtension() != null) {
+            tasks += plugin.huntExtension().activeTaskCount();
+        }
+        return tasks;
     }
 
     private Component version(String labelKey, String value) {
@@ -125,7 +264,7 @@ public final class Doctor {
     }
 
     private String spinToWinStatus() {
-        io.github.manhunt.hook.SpinIntegration hook = plugin.spinIntegration();
+        SpinIntegration hook = plugin.spinIntegration();
         if (hook == null) {
             return "doctor.status.not-installed";
         }
@@ -141,7 +280,7 @@ public final class Doctor {
     }
 
     private void send(CommandSender sender, Component line) {
-        if (sender instanceof org.bukkit.entity.Player) {
+        if (sender instanceof Player) {
             sender.sendMessage(line);
         } else {
             sender.sendMessage(PlainTextComponentSerializer.plainText().serialize(line));
@@ -150,5 +289,9 @@ public final class Doctor {
 
     private Component msg(String key, TagResolver... resolvers) {
         return plugin.messages().raw(key, resolvers);
+    }
+
+    private static String effectName(PotionEffectType type) {
+        return type.getKey().getKey().replace('_', ' ');
     }
 }

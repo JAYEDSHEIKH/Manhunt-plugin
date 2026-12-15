@@ -83,14 +83,14 @@ public final class PerkManager {
         return list != null && !list.isEmpty();
     }
 
-    // TODO(remove-debug)
-    public Map<UUID, List<Perk>> debugPerks() {
-        return perks;
+    /** Assigned perks for one player (diagnostics). */
+    public List<Perk> perksOf(UUID id) {
+        return List.copyOf(perks.getOrDefault(id, List.of()));
     }
 
-    // TODO(remove-debug)
-    public Set<PotionEffectType> debugApplied(UUID id) {
-        return applied.getOrDefault(id, Set.of());
+    /** Effect types currently applied by the plugin to one player (diagnostics). */
+    public Set<PotionEffectType> appliedEffects(UUID id) {
+        return Set.copyOf(applied.getOrDefault(id, Set.of()));
     }
 
     /** True while the plugin is restoring/removing its own effects. */

@@ -199,18 +199,17 @@ public final class CompassManager {
         if (plugin.game().state() == GameState.HEAD_START) {
             return;
         }
-        if (plugin.config().compassShowDistance() && sameWorld) {
-            int distance = (int) Math.round(Math.sqrt(aim.distanceSquared(hunter.getLocation())));
-            hunter.sendActionBar(plugin.messages().raw("compass.tracking",
-                    Placeholder.unparsed("target", target.displayName()),
-                    Placeholder.unparsed("distance", String.valueOf(distance)),
-                    Placeholder.unparsed("world", target.world().getName())));
-        } else {
-            hunter.sendActionBar(plugin.messages().raw("compass.tracking",
-                    Placeholder.unparsed("target", target.displayName()),
-                    Placeholder.unparsed("distance", "?"),
-                    Placeholder.unparsed("world", "Last known: " + hunterWorld.getName())));
+        String distance = "?";
+        if (sameWorld && plugin.config().compassShowDistance()) {
+            distance = String.valueOf(Math.round(Math.sqrt(
+                    aim.distanceSquared(hunter.getLocation()))));
         }
+        String world = sameWorld ? target.world().getName()
+                : "Last known: " + aim.getWorld().getName();
+        hunter.sendActionBar(plugin.messages().raw("compass.tracking",
+                Placeholder.unparsed("target", target.displayName()),
+                Placeholder.unparsed("distance", distance),
+                Placeholder.unparsed("world", world)));
     }
 
     private int findTrackerSlot(Player player) {
@@ -292,7 +291,7 @@ public final class CompassManager {
         }
     }
 
-    // TODO(remove-debug)
+    /** Last portal-exit or seen location of a runner in a world, for diagnostics. */
     public Location lastKnownLocation(UUID runnerId, World world) {
         Location portal = portalLocations.getOrDefault(runnerId, java.util.Map.of())
                 .get(world.getUID());
@@ -304,7 +303,7 @@ public final class CompassManager {
                 .get(world.getUID());
     }
 
-    // TODO(remove-debug)
+    /** Number of tracker items a player carries, for diagnostics. */
     public int trackerCount(Player player) {
         int count = 0;
         for (ItemStack stack : player.getInventory().getContents()) {
@@ -313,19 +312,6 @@ public final class CompassManager {
             }
         }
         return count;
-    }
-
-    // TODO(remove-debug)
-    public int stripTrackers(Player player) {
-        int removed = 0;
-        ItemStack[] contents = player.getInventory().getContents();
-        for (int i = 0; i < contents.length; i++) {
-            if (isTracker(contents[i])) {
-                player.getInventory().setItem(i, null);
-                removed++;
-            }
-        }
-        return removed;
     }
 
     public void removeTrackers() {

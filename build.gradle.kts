@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.manhunt"
-version = "dev-beta-6"
+version = "1.0.0"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }
@@ -26,7 +26,23 @@ java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 }
 
+// The test suite lives in src/dev and is only packaged with -Pdev.
+val devBuild = providers.gradleProperty("dev").isPresent
+val mainSourceSet = sourceSets.main.get()
 val pluginVersion = version.toString()
+
+sourceSets {
+    create("dev") {
+        compileClasspath += mainSourceSet.output
+        runtimeClasspath += mainSourceSet.output
+    }
+}
+
+configurations {
+    named("devImplementation") { extendsFrom(configurations["implementation"]) }
+    named("devCompileOnly") { extendsFrom(configurations["compileOnly"]) }
+    named("devRuntimeOnly") { extendsFrom(configurations["runtimeOnly"]) }
+}
 
 tasks {
     processResources {
@@ -42,8 +58,13 @@ tasks {
         archiveClassifier.set("plain")
     }
     shadowJar {
+        archiveFileName.set("manhunt-v1.jar")
         archiveClassifier.set("")
         relocate("org.bstats", "io.github.manhunt.libs.bstats")
+        if (devBuild) {
+            dependsOn("devClasses")
+            from(sourceSets["dev"].output)
+        }
     }
     build {
         dependsOn(shadowJar)

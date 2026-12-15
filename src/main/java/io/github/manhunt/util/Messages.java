@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -40,8 +42,10 @@ public final class Messages {
         if (!enFile.exists()) {
             plugin.saveResource(BUNDLED_EN, false);
         }
+        pruneLegacy(enFile, backupDir);
         migrateLegacy(enFile, backupDir);
         merge(enFile, backupDir);
+        migrateChangedDefaults(enFile, backupDir);
 
         fallback = YamlConfiguration.loadConfiguration(enFile);
         String language = plugin.config().language();
@@ -54,6 +58,50 @@ public final class Messages {
                 plugin.console().warn("Language '" + language + "' not found - falling back to en.");
             }
             config = fallback;
+        }
+    }
+
+    private void pruneLegacy(File enFile, File backupDir) {
+        try {
+            if (ConfigPruner.remove(enFile, List.of("debug", "gui.debug"),
+                    List.of("status.debug", "doctor.debug-flag", "doctor.enabled", "doctor.disabled"),
+                    backupDir)) {
+                plugin.console().info("lang/en.yml: removed obsolete debug messages (backup written).");
+            }
+        } catch (Exception ex) {
+            plugin.console().warn("Could not prune lang/en.yml: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Updates a shipped message only when the user still has the previous default
+     * verbatim, so custom translations are never overwritten.
+     */
+    private void migrateChangedDefaults(File enFile, File backupDir) {
+        Map<String, String[]> changed = Map.of(
+                "help.header", new String[]{
+                        "<gold><bold>Manhunt Help <dark_gray>| <gray>Page <white><page><gray>/<white><pages>",
+                        "<gold><bold>Manhunt Help"},
+                "doctor.counts", new String[]{
+                        "<gray>Counts: <white><tasks> tasks, <menus> menus, <zones> zones, <dummies> dummies",
+                        "<gray>Counts: <white><tasks> tasks, <menus> menus, <zones> zones"},
+                "help.entries.help.usage", new String[]{"help [page]", "help"});
+        try {
+            YamlConfiguration current = YamlConfiguration.loadConfiguration(enFile);
+            boolean updated = false;
+            for (Map.Entry<String, String[]> entry : changed.entrySet()) {
+                if (entry.getValue()[0].equals(current.getString(entry.getKey()))) {
+                    current.set(entry.getKey(), entry.getValue()[1]);
+                    updated = true;
+                }
+            }
+            if (updated) {
+                ConfigMerger.backup(enFile, backupDir);
+                current.save(enFile);
+                plugin.console().info("lang/en.yml: updated changed default messages.");
+            }
+        } catch (Exception ex) {
+            plugin.console().warn("Could not update changed lang defaults: " + ex.getMessage());
         }
     }
 

@@ -3,6 +3,7 @@ package io.github.manhunt.stats;
 import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.core.GameManager;
 import io.github.manhunt.core.HuntSession;
+import io.github.manhunt.core.Participant;
 import io.github.manhunt.core.Role;
 import java.io.File;
 import java.io.IOException;
@@ -53,14 +54,14 @@ public final class StatsManager {
     /** Per-player counters used by PlaceholderAPI (%manhunt_wins%, %manhunt_deaths%). */
     private void recordPlayers(GameManager.Winner winner, HuntSession session) {
         for (java.util.Map.Entry<UUID, Integer> entry : session.stats().deaths().entrySet()) {
-            if (isDummy(entry.getKey())) {
+            if (isNonPlayer(entry.getKey())) {
                 continue;
             }
             String base = "players." + entry.getKey() + ".deaths";
             data.set(base, data.getInt(base, 0) + entry.getValue());
         }
         for (java.util.Map.Entry<UUID, Role> entry : session.roles().entrySet()) {
-            if (isDummy(entry.getKey())) {
+            if (isNonPlayer(entry.getKey())) {
                 continue;
             }
             String base = "players." + entry.getKey();
@@ -73,8 +74,10 @@ public final class StatsManager {
         }
     }
 
-    private boolean isDummy(UUID id) {
-        return plugin.dummies() != null && plugin.dummies().isDummy(id);
+    /** True for synthetic participants, never for real players. */
+    private boolean isNonPlayer(UUID id) {
+        Participant participant = plugin.participants().resolve(id);
+        return participant != null && !participant.isPlayer();
     }
 
     public int wins(UUID playerId) {
@@ -85,6 +88,9 @@ public final class StatsManager {
         return data == null ? 0 : data.getInt("players." + playerId + ".deaths", 0);
     }
 
+    public int hunts(UUID playerId) {
+        return data == null ? 0 : data.getInt("players." + playerId + ".hunts", 0);
+    }
 
     public void save() {
         if (data == null || file == null) {
@@ -97,8 +103,8 @@ public final class StatsManager {
         }
     }
 
-    // TODO(remove-debug)
-    public Map<String, Object> debugSnapshot() {
+    /** Flat copy of every stored scalar, for the stats command and GUI. */
+    public Map<String, Object> snapshot() {
         Map<String, Object> result = new LinkedHashMap<>();
         if (data == null) {
             return result;
@@ -111,8 +117,8 @@ public final class StatsManager {
         return result;
     }
 
-    // TODO(remove-debug)
-    public void debugReset() {
+    /** Clears stats.yml. */
+    public void reset() {
         data = new YamlConfiguration();
         save();
     }

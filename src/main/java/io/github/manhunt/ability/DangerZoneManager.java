@@ -48,8 +48,8 @@ public final class DangerZoneManager {
         return true;
     }
 
-    // TODO(remove-debug)
-    public boolean debugPlace(Location center, int tier) {
+    /** Places a zone at an explicit location (admin command / GUI). */
+    public boolean placeAt(Location center, int tier) {
         return createZone(center, tier);
     }
 
@@ -116,21 +116,6 @@ public final class DangerZoneManager {
     private boolean rollHit(Role role) {
         int chance = role == Role.RUNNER ? plugin.config().runnerChance() : plugin.config().hunterChance();
         return ThreadLocalRandom.current().nextInt(100) < chance;
-    }
-
-    // TODO(remove-debug)
-    public int[] simulateHits(int runs) {
-        int runner = 0;
-        int hunter = 0;
-        for (int i = 0; i < runs; i++) {
-            if (rollHit(Role.RUNNER)) {
-                runner++;
-            }
-            if (rollHit(Role.HUNTER)) {
-                hunter++;
-            }
-        }
-        return new int[]{runner, hunter};
     }
 
     private void drawBorder(DangerZone zone) {

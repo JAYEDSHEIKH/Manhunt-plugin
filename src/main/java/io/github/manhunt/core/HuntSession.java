@@ -98,11 +98,6 @@ public final class HuntSession {
         diamondsMined += amount;
     }
 
-    // TODO(remove-debug)
-    public void setDiamonds(int value) {
-        diamondsMined = Math.max(0, value);
-    }
-
     public int nextDiamondMilestone() {
         return nextDiamondMilestone;
     }

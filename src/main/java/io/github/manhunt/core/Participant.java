@@ -4,7 +4,7 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.World;
 
-/** A hunt participant: a real player or a debug dummy. */
+/** A hunt participant: a real player or an extension-provided entity. */
 public interface Participant {
 
     UUID uuid();

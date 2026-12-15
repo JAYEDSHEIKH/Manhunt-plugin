@@ -1,4 +1,4 @@
-config-version: 6
+config-version: 7
 
 titles:
   main: "<gold><bold>Manhunt Admin"
@@ -8,7 +8,6 @@ titles:
   effects: "<light_purple><bold>Effects"
   settings: "<gray><bold>Settings"
   stats: "<green><bold>Stats"
-  debug: "<dark_red><bold>Debug"
   help: "<blue><bold>Help / Info"
   confirm: "<red><bold>Confirm"
   paged: "<gold><bold>Select"

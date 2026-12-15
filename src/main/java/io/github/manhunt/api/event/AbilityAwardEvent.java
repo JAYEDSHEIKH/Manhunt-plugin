@@ -42,7 +42,7 @@ public final class AbilityAwardEvent extends Event {
         return tier;
     }
 
-    /** Where the award came from: milestone, flight, admin or debug. */
+    /** Where the award came from: milestone, flight or admin. */
     public String source() {
         return source;
     }

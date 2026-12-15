@@ -1,6 +1,6 @@
 # Manhunt Plugin — Complete Documentation
 
-_A Manhunt mini-game for PaperMC 26.1–26.3 · Java 25 · Version dev-beta-6_
+_A Manhunt mini-game for PaperMC 26.1–26.3 · Java 25 · Version 1.0.0_
 
 ## What this plugin does
 
@@ -14,7 +14,7 @@ Manhunt is a hunter-vs-runner game. Runners try to beat the game (kill the Ender
 
 ## Installation
 
-1. Put `26.3/manhunt-dev-beta-6.jar` in `plugins/`.
+1. Put `manhunt-v1.jar` in `plugins/`.
 2. Start the server once. It creates `plugins/Manhunt/config.yml`, `gui.yml` and `lang/en.yml`.
 3. Edit `config.yml` (or use the admin GUI), then `/manhunt reload` or restart.
 4. Assign roles with `/manhunt hunter add <player>` and `/manhunt runner add <player>`, then `/manhunt start`.
@@ -24,7 +24,7 @@ Manhunt is a hunter-vs-runner game. Runners try to beat the game (kill the Ender
 - **Roles:** `HUNTER` and `RUNNER`. A player has one role at a time.
 - **Hunt lifecycle:** `IDLE → COUNTDOWN → HEAD_START → RUNNING → ENDED → IDLE`.
 - **Head start:** hunters are frozen (movement lock + blindness) while runners move.
-- **Win conditions:** runners win when the Ender Dragon dies in the End; hunters win when every runner is eliminated; `/manhunt stop` ends with no winner.
+- **Win conditions:** runners win when the Ender Dragon dies in the End; hunters win when every runner is eliminated; `/manhunt stop` or `/manhunt win` ends the hunt explicitly.
 - **Runner lives:** configurable (`runners.lives`). At zero the runner is eliminated and set to the configured game mode.
 - **Disconnect grace:** a disconnected runner has a grace timer before elimination.
 - **Hunt state is in memory:** a server restart ends the hunt.
@@ -35,18 +35,30 @@ Manhunt is a hunter-vs-runner game. Runners try to beat the game (kill the Ender
 
 | Command | Permission |
 |---|---|
-| `/manhunt` or `/manhunt menu open` | `manhunt.admin.gui` (falls back to status/help view) |
+| `/manhunt menu` | `manhunt.admin.gui` (without it, opens the status/help view) |
 | `/manhunt hunter add/remove <players>` | `manhunt.admin.roles` |
 | `/manhunt runner add/remove <players>` | `manhunt.admin.roles` |
 | `/manhunt list` | `manhunt.admin.roles` |
-| `/manhunt start`, `/manhunt stop` | `manhunt.admin.hunt` |
+| `/manhunt start [force]` | `manhunt.admin.hunt` |
+| `/manhunt stop` | `manhunt.admin.hunt` |
+| `/manhunt win <runners\|hunters>` | `manhunt.admin.hunt` |
+| `/manhunt reset` | `manhunt.admin.hunt` |
+| `/manhunt give <danger_zone\|flight\|compass\|kit> <players> [tier]` | `manhunt.admin.items` |
+| `/manhunt zone place [tier] [here\|x y z]` | `manhunt.admin.items` |
+| `/manhunt zone clear` | `manhunt.admin.items` |
 | `/manhunt effect give/clear/list ...` | `manhunt.admin.effects` |
-| `/manhunt reload` | `manhunt.admin.settings` |
-| `/manhunt status` | `manhunt.status` |
 | `/manhunt compass` | hunters (role check) |
-| `/manhunt help` | `manhunt.status` |
-| `/manhunt doctor [dump]` | `manhunt.admin.doctor` |
-| `/manhunt debug ...` | `manhunt.debug` |
+| `/manhunt status [full]` | `manhunt.status` (`full`: `manhunt.admin.hunt`) |
+| `/manhunt reload` | `manhunt.admin.settings` |
+| `/manhunt doctor [dump\|verify\|compass <hunter>]` | `manhunt.admin.doctor` |
+| `/manhunt stats [player]` | `manhunt.status` |
+| `/manhunt stats reset` | `manhunt.admin.settings` |
+| `/manhunt spin [ui]` | `manhunt.spin` |
+| `/manhunt help` | everyone |
+
+`start force` starts immediately: it skips the countdown, head start and minimum-player checks. `/manhunt` with no arguments is the same as `/manhunt menu`.
+
+Tab completion is provided by Brigadier and only offers nodes the sender may use.
 
 ## Permissions
 
@@ -54,20 +66,20 @@ Manhunt is a hunter-vs-runner game. Runners try to beat the game (kill the Ender
 |---|---|---|
 | `manhunt.admin` | op | Everything below |
 | `manhunt.admin.gui` | false | Admin GUI |
-| `manhunt.admin.hunt` | false | Start/stop/reset |
+| `manhunt.admin.hunt` | false | Start/stop/win/reset and full status |
 | `manhunt.admin.roles` | false | Role management |
-| `manhunt.admin.items` | false | Ability/item giving |
+| `manhunt.admin.items` | false | Ability/item giving and zone placement |
 | `manhunt.admin.effects` | false | Perk management |
-| `manhunt.admin.settings` | false | Config editing |
-| `manhunt.admin.doctor` | false | Diagnostics |
-| `manhunt.debug` | op | Developer commands |
-| `manhunt.status` | true | Status/help |
+| `manhunt.admin.settings` | false | Config editing, reload and stats reset |
+| `manhunt.admin.doctor` | false | Diagnostics and verification |
+| `manhunt.status` | true | Status, stats and help |
+| `manhunt.spin` | true | SpinToWin UI |
 
 No custom permission system is used: everything calls `hasPermission`, so LuckPerms (or any permissions plugin) supplies the nodes.
 
 ## Admin GUI
 
-Open with `/manhunt` or `/manhunt menu open` (needs `manhunt.admin.gui`). The custom inventory GUI includes:
+Open with `/manhunt menu` (needs `manhunt.admin.gui`). The custom inventory GUI includes:
 
 - **Hunt Control** — start, stop (confirm), force win (confirm), reset, live state/timer/role counts.
 - **Players & Roles** — paged player heads; click cycles none → hunter → runner, shift-click removes, bulk "all online as hunters".
@@ -75,7 +87,6 @@ Open with `/manhunt` or `/manhunt menu open` (needs `manhunt.admin.gui`). The cu
 - **Effects** — target player, effect page, amplifier; list and clear.
 - **Settings** — edit config values live (+/-, shift = ×10, toggle booleans, cycle enums), Save, Reload, Reset to default (confirm). Values are clamped; `config.yml` comments are preserved on save.
 - **Stats** — cumulative stats from `stats.yml`.
-- **Debug** (only when enabled and permitted) — scenarios, dummies, verify, state, zone simulation, stats, logging, and the debug enable toggle. Registered through a GUI extension hook so debug can be removed without touching the GUI core.
 - **Help / Info** and **Doctor**.
 
 All GUI clicks are protected: clicks, drags, shift-clicks, number-key swaps and double-click collects are cancelled in both inventories. Menu items are PDC-tagged and stripped if they ever reach a player inventory. Menus re-check permissions on open and on every click.
@@ -87,7 +98,6 @@ All GUI clicks are protected: clicks, drags, shift-clicks, number-key swaps and 
 - Right-click cycles between living runners.
 - Works across dimensions using last-seen and portal-exit locations.
 - Re-given after death/respawn/join; cannot be dropped or stored in containers (including Ender Chests).
-- Dummies can be compass targets.
 
 ## Persistent perks
 
@@ -106,15 +116,13 @@ Balls survive death (unused ones are returned), cannot be dropped, and are award
 
 - Action bar: hunter target/distance/dimension, head-start countdown, runner timer.
 - Boss bar: diamond progress for hunters.
-- `stats.yml`: hunts played, wins/losses per role, deaths, diamonds, zone hits, last hunt.
+- `stats.yml`: hunts played, wins/losses per role, deaths, diamonds, zone hits, last hunt, and per-player counters.
 
 ## Placeholders (PlaceholderAPI)
 
 Expansion identifier: `manhunt` (persistent).
 
 `%manhunt_state%`, `%manhunt_role%`, `%manhunt_target%`, `%manhunt_distance%`, `%manhunt_timer%`, `%manhunt_diamonds%`, `%manhunt_diamonds_next%`, `%manhunt_hunters%`, `%manhunt_runners_alive%`, `%manhunt_wins%`, `%manhunt_deaths%`
-
-Dummies never appear in per-player placeholders.
 
 ## Developer API and events
 
@@ -136,7 +144,7 @@ Example rule: give `manhunt.admin.hunt` only in context `manhunt:state=running`,
 `config.yml` keys:
 
 ```yaml
-config-version: <int>
+config-version: 7
 language: en
 hunt:
   countdown-seconds: 5
@@ -180,24 +188,25 @@ logging:
   fancy: true
 stats:
   enabled: true
-debug:
-  commands-enabled: false
 updates:
   check: false
 metrics:
   enabled: true
+sounds:
+  success: "minecraft:entity.experience_orb.pickup"
+  deny: "minecraft:block.note_block.bass"
 links:
   docs: <url>
   support: <url>
 ```
 
-Every numeric value is clamped to a safe range. Invalid materials, game modes, NaN damage and out-of-range chances log a warning and fall back to defaults.
+Every numeric value is clamped to a safe range. Invalid materials, game modes, NaN damage and out-of-range chances log a warning and fall back to defaults. `abilities.danger-zone.count-mode` is reserved for a future per-hunter milestone mode; the current release always uses team totals.
 
-`config-version` is stored in `config.yml`, `gui.yml` and language files. On load, missing keys are merged from bundled defaults without overwriting user values; a timestamped backup is written to `plugins/Manhunt/backups/` before changes and added keys are logged.
+`config-version` is stored in `config.yml`, `gui.yml` and language files. On load, missing keys are merged from bundled defaults without overwriting user values; a timestamped backup is written to `plugins/Manhunt/backups/` before changes and added keys are logged. Obsolete keys from older releases are removed with a backup.
 
 `gui.yml` controls GUI titles, filler material, button materials/names and click sounds. Defaults live in code and are merged on load, so deleting a key restores its default.
 
-`lang/en.yml` holds every player-facing string in MiniMessage format (prefix, hunt, roles, compass, perks, abilities, debug, GUI, verify, usage text).
+`lang/en.yml` holds every player-facing string in MiniMessage format (prefix, hunt, roles, compass, perks, abilities, GUI, commands, doctor, usage text).
 
 ## Multi-language
 
@@ -211,64 +220,11 @@ Messages live in `lang/en.yml` (MiniMessage). Set `language:` in `config.yml`. M
 
 ## Diagnostics
 
-`/manhunt doctor` prints plugin/server/Java versions, hook status, config validation warnings and counts of tasks, open menus, zones, dummies and the debug flag. `doctor dump` writes `plugins/Manhunt/doctor-<timestamp>.txt` with no secrets.
+`/manhunt doctor` prints plugin/server/Java versions, hook status, config validation warnings and counts of tasks, open menus and zones. `/manhunt doctor dump` writes `plugins/Manhunt/doctor-<timestamp>.txt` with no secrets. `/manhunt doctor verify` checks compass, leftover and perk invariants. `/manhunt doctor compass <hunter>` prints a hunter's target, mode, world and distance.
 
-## Debug suite (temporary, `manhunt.debug`)
+## Roadmap
 
-Enable with `debug.commands-enabled: true` (runtime-checked; `/manhunt reload` applies it). `/manhunt debug` or `/manhunt debug help [group]` opens the clickable help menu (groups: Scenarios, Game, Items, Checks, Tools, Tips). `/manhunt debug menu` opens the debug GUI.
-
-**Full command tree**
-
-```
-/manhunt debug menu
-/manhunt debug help [scenarios|game|items|checks|tools|tips]
-
-/manhunt debug scenario runner [count]
-/manhunt debug scenario hunter [count]
-/manhunt debug scenario portal
-/manhunt debug scenario diamonds
-/manhunt debug scenario flight
-/manhunt debug scenario stop
-
-/manhunt debug dummy spawn <hunter|runner> [count]
-/manhunt debug dummy tp <n|all> <overworld|nether|end|here>
-/manhunt debug dummy list
-/manhunt debug dummy clear
-
-/manhunt debug give <danger_zone|flight|compass|kit> <players> [tier]
-
-/manhunt debug state
-/manhunt debug start
-/manhunt debug win <runners|hunters>
-/manhunt debug reset
-
-/manhunt debug zone [tier] [here|<x> <y> <z>]
-/manhunt debug zone clear
-/manhunt debug zone-sim <runs>
-
-/manhunt debug verify
-/manhunt debug verify auto <on|off>
-
-/manhunt debug stats <dump|reset>
-/manhunt debug logs debug <on|off>
-/manhunt debug flight <player> [seconds]
-/manhunt debug compass info <hunter>
-```
-
-**What each group does**
-
-- **Scenarios** set up a complete test in one command: roles are assigned, dummies spawn 12–20 blocks away, in-memory overrides are applied (3s countdown, 5s head start, 3 diamonds/tier), the hunt starts, and a “check this” list is printed. `scenario stop` clears dummies, overrides and hunt state.
-- **Game** covers `start` (skips countdown/head start and minimum counts), `win runners|hunters` (real end sequence), `reset` (hard cleanup) and `state` (roles, targets, diamonds, milestone, Nether flags, zones, fall immunity, perks, dummies).
-- **Items** covers `give` (balls, compass, or a kit), `zone` placement by tier and location, `zone clear`, `zone-sim` (rolls the configured hit chances), and `flight`.
-- **Checks** covers `verify` (compass counts, leftovers while IDLE, assigned perks active) and `verify auto on|off` (runs 2 ticks after respawn, world change or role change).
-- **Tools** covers `stats dump|reset`, `logs debug on|off`, and `compass info <hunter>`.
-- **Tips** lists useful vanilla commands such as `/execute in minecraft:the_nether run tp @s ~ ~ ~` and `/kill`.
-
-Debug code lives in `io.github.manhunt.debug`; hooks outside it are marked `// TODO(remove-debug)`. Dummies are PDC-tagged zombies removed on scenario stop, hunt reset, plugin disable and orphan cleanup.
-
-## Custom enchant design
-
-`ENCHANTS.md` contains the planned custom enchant list for swords, armor and tools, with levels and per-item slot mapping. It is a design document; these enchants are not implemented in the current build.
+Custom enchants for swords, armor and tools are designed in `docs/roadmap/ENCHANTS.md`; they are not implemented yet.
 
 ## Build from source
 
@@ -276,15 +232,14 @@ Debug code lives in `io.github.manhunt.debug`; hooks outside it are marked `// T
 ./gradlew build
 ```
 
-The jar is written to `build/libs/`. Requires JDK 25.
+The release jar is written to `build/libs/manhunt-v1.jar`. Requires JDK 25.
 
 ## FAQ / troubleshooting
 
-- **Debug commands missing:** set `debug.commands-enabled: true`, run `/manhunt reload`, and make sure you have `manhunt.debug`. They are subcommands of `/manhunt`, so they do not appear in the `/` list.
-- **GUI does not open:** check `manhunt.admin.gui`; without it `/manhunt` opens the status/help view.
+- **GUI does not open:** check `manhunt.admin.gui`; without it `/manhunt menu` opens the status/help view.
 - **Compass missing:** it is re-given on respawn/join; use `/manhunt compass` while a hunt is active.
 - **Perks not active:** they only apply during an active hunt.
-- **Hunted state after restart:** hunt state is in memory, so restart ends it.
+- **Hunted state after restart:** hunt state is in memory, so a restart ends it.
 - **Server `/reload`:** unsupported; use a full restart. `/manhunt reload` only reloads this plugin.
 - **Placeholder not resolving:** install PlaceholderAPI; the `manhunt` expansion registers automatically.
 
@@ -293,12 +248,11 @@ The jar is written to `build/libs/`. Requires JDK 25.
 ```
 src/main/java/io/github/manhunt/
 ├─ ManhuntPlugin.java
-├─ core/        game state, session, roles, participant access
-├─ command/     Brigadier commands and help registry
+├─ core/        game state, session, roles, participant access, extension point
+├─ command/     Brigadier commands, help and command registry
 ├─ compass/     tracker
 ├─ perk/        persistent effects
 ├─ ability/     balls, zones, flight, milestones
-├─ debug/       temporary developer suite
 ├─ gui/         admin GUI framework and menus
 ├─ admin/       shared action layer, settings, doctor
 ├─ api/         read-only API and custom events

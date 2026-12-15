@@ -35,9 +35,9 @@ public interface ManhuntApi {
     /** Diamond count of the next milestone. */
     int nextDiamondMilestone();
 
-    /** Assigned hunters (debug dummies included while they exist). */
+    /** Assigned hunters. */
     int hunters();
 
-    /** Runners that have not been eliminated yet (debug dummies included while they exist). */
+    /** Runners that have not been eliminated yet. */
     int runnersAlive();
 }

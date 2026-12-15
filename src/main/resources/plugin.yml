@@ -19,7 +19,6 @@ permissions:
       manhunt.admin.effects: true
       manhunt.admin.settings: true
       manhunt.admin.doctor: true
-      manhunt.debug: true
   manhunt.admin.gui:
     description: Open the Manhunt admin GUI
     default: false
@@ -41,9 +40,6 @@ permissions:
   manhunt.admin.doctor:
     description: Run Manhunt diagnostics
     default: false
-  manhunt.debug:
-    description: Temporary developer test commands
-    default: op
   manhunt.status:
     description: View hunt status
     default: true

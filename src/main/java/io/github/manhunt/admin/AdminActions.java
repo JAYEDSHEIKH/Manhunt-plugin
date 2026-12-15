@@ -3,9 +3,12 @@ package io.github.manhunt.admin;
 import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.ability.AbilityType;
 import io.github.manhunt.core.GameManager;
+import io.github.manhunt.core.GameState;
 import io.github.manhunt.core.Role;
 import java.util.List;
+import java.util.Locale;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -27,15 +30,23 @@ public final class AdminActions {
         return started;
     }
 
+    /** Starts immediately, skipping countdown, head start and minimum-player checks. */
+    public boolean startForced(CommandSender actor) {
+        boolean started = plugin.game().forceStart(actor);
+        audit(actor, "hunt start forced", "-");
+        return started;
+    }
+
     public boolean stop(CommandSender actor) {
         boolean stopped = plugin.game().stop(actor);
         audit(actor, "hunt stop", "-");
         return stopped;
     }
 
-    public void win(CommandSender actor, GameManager.Winner winner) {
-        plugin.game().endHunt(winner);
+    public boolean win(CommandSender actor, GameManager.Winner winner) {
+        boolean ended = plugin.game().endHunt(winner);
         audit(actor, "hunt win", winner.name());
+        return ended;
     }
 
     public void reset(CommandSender actor) {
@@ -155,6 +166,47 @@ public final class AdminActions {
         for (AbilityType type : AbilityType.values()) {
             giveBall(actor, target, type, tier);
         }
+        audit(actor, "item kit T" + tier, target.getName());
+    }
+
+    /**
+     * Gives a named item to every target. Accepts {@code danger_zone}, {@code flight},
+     * {@code compass} and {@code kit}. Returns false for an unknown id.
+     */
+    public boolean give(CommandSender actor, String itemId, List<Player> targets, int tier) {
+        String id = itemId.toLowerCase(Locale.ROOT);
+        AbilityType type = AbilityType.fromId(id.replace('-', '_'));
+        if (type == null && !id.equals("compass") && !id.equals("tracker") && !id.equals("kit")) {
+            return false;
+        }
+        for (Player target : targets) {
+            if (id.equals("compass") || id.equals("tracker")) {
+                giveCompass(actor, target);
+            } else if (id.equals("kit")) {
+                giveKit(actor, target, tier);
+            } else {
+                giveBall(actor, target, type, tier);
+            }
+        }
+        return true;
+    }
+
+    public boolean placeZone(CommandSender actor, Location center, int tier) {
+        if (plugin.game().state() != GameState.RUNNING) {
+            plugin.messages().send(actor, "ability.not-running");
+            return false;
+        }
+        int clamped = Math.max(1, Math.min(plugin.config().maxTier(), tier));
+        boolean placed = plugin.dangerZones().placeAt(center, clamped);
+        audit(actor, placed ? "zone place T" + clamped : "zone place T" + clamped + " failed",
+                center.getWorld().getName() + " " + center.getBlockX() + ","
+                        + center.getBlockY() + "," + center.getBlockZ());
+        return placed;
+    }
+
+    public void clearZones(CommandSender actor) {
+        plugin.dangerZones().shutdown();
+        audit(actor, "zone clear", "-");
     }
 
     public void givePerk(CommandSender actor, Player target, PotionEffectType type, int amplifier) {
@@ -188,16 +240,8 @@ public final class AdminActions {
     }
 
     public void statsReset(CommandSender actor) {
-        plugin.stats().debugReset();
+        plugin.stats().reset();
         audit(actor, "stats reset", "stats.yml");
-    }
-
-    public void scenario(CommandSender actor, String scenario) {
-        audit(actor, "debug scenario", scenario);
-    }
-
-    public void debugAction(CommandSender actor, String action, String target) {
-        audit(actor, "debug " + action, target);
     }
 
     private void audit(CommandSender actor, String what, String target) {

@@ -59,28 +59,6 @@ public final class FlightManager {
         return beginFlight(player, plugin.config().flightDurationSeconds());
     }
 
-    // TODO(remove-debug)
-    public boolean debugUse(Player player, int seconds) {
-        if (plugin.game().state() != GameState.RUNNING) {
-            plugin.messages().send(player, "ability.not-running");
-            return false;
-        }
-        if (!plugin.game().isActiveParticipant(player)) {
-            plugin.messages().send(player, "ability.participants-only");
-            return false;
-        }
-        if (active.containsKey(player.getUniqueId()) || landing.containsKey(player.getUniqueId())) {
-            plugin.messages().send(player, "ability.already-flying");
-            return false;
-        }
-        return beginFlight(player, Math.max(1, Math.min(3600, seconds)));
-    }
-
-    // TODO(remove-debug)
-    public boolean hasFlightState(UUID id) {
-        return active.containsKey(id) || landing.containsKey(id);
-    }
-
     private boolean beginFlight(Player player, int seconds) {
         if (!player.isOnline()) {
             return false;

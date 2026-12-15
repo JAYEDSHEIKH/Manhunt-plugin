@@ -13,11 +13,8 @@ import io.github.manhunt.command.ManhuntCommand;
 import io.github.manhunt.compass.CompassListener;
 import io.github.manhunt.compass.CompassManager;
 import io.github.manhunt.core.GameManager;
+import io.github.manhunt.core.HuntExtension;
 import io.github.manhunt.core.ParticipantAccess;
-import io.github.manhunt.debug.DebugCommands;
-import io.github.manhunt.debug.DebugGuiExtension;
-import io.github.manhunt.debug.DebugVerifyListener;
-import io.github.manhunt.debug.DummyManager;
 import io.github.manhunt.gui.GuiConfig;
 import io.github.manhunt.gui.MenuListener;
 import io.github.manhunt.gui.MenuManager;
@@ -34,6 +31,7 @@ import io.github.manhunt.ui.HudManager;
 import io.github.manhunt.ui.StartSequence;
 import io.github.manhunt.update.UpdateChecker;
 import io.github.manhunt.util.ConfigMerger;
+import io.github.manhunt.util.ConfigPruner;
 import io.github.manhunt.util.ConfigSaver;
 import io.github.manhunt.util.ConfigVersion;
 import io.github.manhunt.util.ConsoleLogger;
@@ -47,6 +45,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.ServiceLoader;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
@@ -70,10 +69,6 @@ public final class ManhuntPlugin extends JavaPlugin {
     private StartSequence startSequence;
     private StatsManager stats;
     private MilestoneTracker milestones;
-    private DummyManager dummies;
-    private DebugCommands debugCommands;
-    private DebugVerifyListener debugVerify;
-    private DebugGuiExtension debugGuiExtension;
     private GuiConfig guiConfig;
     private MenuManager menus;
     private Menus menuFactory;
@@ -83,6 +78,7 @@ public final class ManhuntPlugin extends JavaPlugin {
     private SpinIntegration spinIntegration;
     private UpdateChecker updateChecker;
     private ManhuntApi manhuntApi;
+    private HuntExtension huntExtension;
 
     @Override
     public void onEnable() {
@@ -90,10 +86,7 @@ public final class ManhuntPlugin extends JavaPlugin {
         console = new ConsoleLogger(getComponentLogger());
         config = new PluginConfig(this);
         console.configure(config.debug(), config.fancyLogging());
-        // TODO(remove-debug)
-        if (!getConfig().contains("debug.commands-enabled")) {
-            getConfig().set("debug.commands-enabled", false);
-        }
+        pruneLegacyConfig();
         mergeMainConfig();
         feedback = new Feedback(this);
         messages = new Messages(this);
@@ -109,19 +102,15 @@ public final class ManhuntPlugin extends JavaPlugin {
         hud = new HudManager(this);
         startSequence = new StartSequence(this);
         milestones = new MilestoneTracker(this);
-        dummies = new DummyManager(this);
-        debugCommands = new DebugCommands(this); // TODO(remove-debug)
-        debugVerify = new DebugVerifyListener(this, debugCommands); // TODO(remove-debug)
         stats = new StatsManager(this);
         stats.load();
         guiConfig = new GuiConfig(this);
         guiConfig.load();
         menus = new MenuManager(this);
         menus.start();
-        debugGuiExtension = new DebugGuiExtension(this); // TODO(remove-debug)
-        menus.addExtension(debugGuiExtension); // TODO(remove-debug)
         menuFactory = new Menus(this);
         adminActions = new AdminActions(this);
+        loadHuntExtension();
 
         registerHooks();
         registerApi();
@@ -141,13 +130,18 @@ public final class ManhuntPlugin extends JavaPlugin {
         console.success("Commands registered   (/manhunt, /mh)");
         console.success("Listeners registered  (" + listenerCount() + ")");
         console.success("Ready");
-        if (config.debugCommandsEnabled()) { // TODO(remove-debug)
-            console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-            console.warn("DEBUG COMMANDS ENABLED - do not run this on production!");
-            console.warn("Set debug.commands-enabled: false in config.yml to disable.");
-            console.warn("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-        } else { // TODO(remove-debug)
-            console.info("Debug commands disabled (debug.commands-enabled=false).");
+    }
+
+    /** Removes keys that no longer exist in the release, after backing the file up. */
+    private void pruneLegacyConfig() {
+        File file = new File(getDataFolder(), "config.yml");
+        try {
+            if (ConfigPruner.remove(file, List.of("debug"), List.of(),
+                    new File(getDataFolder(), "backups"))) {
+                console.info("config.yml: removed the obsolete debug section (backup written).");
+            }
+        } catch (IOException ex) {
+            console.warn("Could not prune config.yml: " + ex.getMessage());
         }
     }
 
@@ -186,6 +180,13 @@ public final class ManhuntPlugin extends JavaPlugin {
         }
     }
 
+    private void loadHuntExtension() {
+        ServiceLoader.load(HuntExtension.class, getClassLoader()).findFirst().ifPresent(extension -> {
+            huntExtension = extension;
+            extension.onEnable(this);
+        });
+    }
+
     private void registerHooks() {
         if (getServer().getPluginManager().getPlugin("LuckPerms") != null) {
             luckPermsHook = new LuckPermsHook(this);
@@ -221,20 +222,18 @@ public final class ManhuntPlugin extends JavaPlugin {
         manager.registerEvents(new PerkListener(this), this);
         manager.registerEvents(new AbilityListener(this), this);
         manager.registerEvents(milestones, this);
-        manager.registerEvents(dummies, this); // TODO(remove-debug)
-        manager.registerEvents(debugVerify, this); // TODO(remove-debug)
         manager.registerEvents(new MenuListener(this), this);
         manager.registerEvents(updateChecker, this);
     }
 
     private int listenerCount() {
-        // 7 always-on (game, compass, perk, ability, milestone, menu, update) + 2 debug.
-        return 7 + (dummies == null ? 0 : 1) + (debugVerify == null ? 0 : 1);
+        // game, compass, perk, ability, milestone, menu, update
+        return 7;
     }
 
     private void registerCommands() {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register(new ManhuntCommand(this, debugCommands).build(),
+                event.registrar().register(new ManhuntCommand(this).build(),
                         "Manhunt control", List.of("mh")));
     }
 
@@ -262,11 +261,8 @@ public final class ManhuntPlugin extends JavaPlugin {
         if (game != null) {
             game.shutdown();
         }
-        if (dummies != null) { // TODO(remove-debug)
-            dummies.shutdown();
-        }
-        if (debugCommands != null) { // TODO(remove-debug)
-            debugCommands.shutdown();
+        if (huntExtension != null) {
+            huntExtension.onDisable();
         }
         if (menus != null) {
             menus.shutdown();
@@ -376,22 +372,6 @@ public final class ManhuntPlugin extends JavaPlugin {
         return milestones;
     }
 
-    public DummyManager dummies() {
-        return dummies;
-    }
-
-    public DebugVerifyListener debugVerify() {
-        return debugVerify;
-    }
-
-    public DebugCommands debugCommands() { // TODO(remove-debug)
-        return debugCommands;
-    }
-
-    public DebugGuiExtension debugGuiExtension() { // TODO(remove-debug)
-        return debugGuiExtension;
-    }
-
     public GuiConfig guiConfig() {
         return guiConfig;
     }
@@ -428,13 +408,17 @@ public final class ManhuntPlugin extends JavaPlugin {
         return manhuntApi;
     }
 
+    /** Optional extension loaded from the classpath, or null in production. */
+    public HuntExtension huntExtension() {
+        return huntExtension;
+    }
+
     public void saveConfigPreservingComments() {
         try {
             List<String> paths = new java.util.ArrayList<>(
                     Setting.ALL.stream().map(Setting::path).toList());
             paths.addAll(List.of("config-version", "language", "updates.check", "metrics.enabled",
-                    "sounds.success", "sounds.deny", "links.docs", "links.support",
-                    "debug.commands-enabled"));
+                    "sounds.success", "sounds.deny", "links.docs", "links.support"));
             ConfigSaver.save(new File(getDataFolder(), "config.yml"), getConfig(), paths);
             console.success("Saved config.yml (comments preserved).");
         } catch (Exception ex) {

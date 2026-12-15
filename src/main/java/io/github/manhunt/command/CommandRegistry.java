@@ -5,11 +5,14 @@ import org.bukkit.command.CommandSender;
 
 /**
  * Single source of truth for the player-facing command list. The help screen
- * and the admin GUI read from here; debug commands are intentionally absent.
+ * reads from here, grouped and filtered by permission.
  */
 public final class CommandRegistry {
 
-    public record Entry(String id, String permission) {
+    /** Help groups, in display order. */
+    public static final List<String> GROUPS = List.of("hunt", "players", "items", "effects", "admin");
+
+    public record Entry(String id, String group, String permission) {
 
         public boolean visibleTo(CommandSender sender) {
             return permission.isEmpty() || sender.hasPermission(permission);
@@ -17,24 +20,35 @@ public final class CommandRegistry {
     }
 
     public static final List<Entry> ENTRIES = List.of(
-            new Entry("menu", "manhunt.admin.gui"),
-            new Entry("hunter-add", "manhunt.admin.roles"),
-            new Entry("hunter-remove", "manhunt.admin.roles"),
-            new Entry("runner-add", "manhunt.admin.roles"),
-            new Entry("runner-remove", "manhunt.admin.roles"),
-            new Entry("list", "manhunt.admin.roles"),
-            new Entry("start", "manhunt.admin.hunt"),
-            new Entry("stop", "manhunt.admin.hunt"),
-            new Entry("effect-give", "manhunt.admin.effects"),
-            new Entry("effect-clear", "manhunt.admin.effects"),
-            new Entry("effect-list", "manhunt.admin.effects"),
-            new Entry("compass", ""),
-            new Entry("status", "manhunt.status"),
-            new Entry("reload", "manhunt.admin.settings"),
-            new Entry("doctor", "manhunt.admin.doctor"),
-            new Entry("doctor-dump", "manhunt.admin.doctor"),
-            new Entry("spin", "manhunt.spin"),
-            new Entry("help", ""));
+            new Entry("start", "hunt", "manhunt.admin.hunt"),
+            new Entry("start-force", "hunt", "manhunt.admin.hunt"),
+            new Entry("stop", "hunt", "manhunt.admin.hunt"),
+            new Entry("win", "hunt", "manhunt.admin.hunt"),
+            new Entry("reset", "hunt", "manhunt.admin.hunt"),
+            new Entry("status", "hunt", "manhunt.status"),
+            new Entry("status-full", "hunt", "manhunt.admin.hunt"),
+            new Entry("hunter-add", "players", "manhunt.admin.roles"),
+            new Entry("hunter-remove", "players", "manhunt.admin.roles"),
+            new Entry("runner-add", "players", "manhunt.admin.roles"),
+            new Entry("runner-remove", "players", "manhunt.admin.roles"),
+            new Entry("list", "players", "manhunt.admin.roles"),
+            new Entry("give", "items", "manhunt.admin.items"),
+            new Entry("zone", "items", "manhunt.admin.items"),
+            new Entry("zone-clear", "items", "manhunt.admin.items"),
+            new Entry("compass", "items", ""),
+            new Entry("effect-give", "effects", "manhunt.admin.effects"),
+            new Entry("effect-clear", "effects", "manhunt.admin.effects"),
+            new Entry("effect-list", "effects", "manhunt.admin.effects"),
+            new Entry("menu", "admin", "manhunt.admin.gui"),
+            new Entry("reload", "admin", "manhunt.admin.settings"),
+            new Entry("doctor", "admin", "manhunt.admin.doctor"),
+            new Entry("doctor-dump", "admin", "manhunt.admin.doctor"),
+            new Entry("doctor-verify", "admin", "manhunt.admin.doctor"),
+            new Entry("doctor-compass", "admin", "manhunt.admin.doctor"),
+            new Entry("stats", "admin", "manhunt.status"),
+            new Entry("stats-reset", "admin", "manhunt.admin.settings"),
+            new Entry("spin", "admin", "manhunt.spin"),
+            new Entry("help", "admin", ""));
 
     private CommandRegistry() {
     }

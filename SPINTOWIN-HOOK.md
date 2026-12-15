@@ -34,7 +34,7 @@ Supported `hook-item` ids:
 
 | id | Item | Notes |
 |----|------|-------|
-| `compass` / `tracker` | Runner Tracker | same item as `/mh debug give compass` |
+| `compass` / `tracker` | Runner Tracker | same item as `/mh give compass <players>` |
 | `danger_zone` / `danger-zone` | Danger Zone Ball | optional `;;tier`, e.g. `danger_zone;;3` |
 | `flight` | Flight Ball | optional `;;tier` is accepted but unused |
 

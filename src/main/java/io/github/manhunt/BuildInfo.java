@@ -7,6 +7,9 @@ package io.github.manhunt;
  */
 public final class BuildInfo {
 
+    /** Release version, mirrored in build.gradle.kts and plugin.yml. */
+    public static final String VERSION = "1.0.0";
+
     /** bStats plugin id. 0 disables metrics. */
     public static final int BSTATS_PLUGIN_ID = 0;
 

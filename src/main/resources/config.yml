@@ -1,4 +1,4 @@
-config-version: 6
+config-version: 7
 language: en                       # language file in plugins/Manhunt/lang/ (missing keys fall back to en)
 
 hunt:
@@ -64,6 +64,3 @@ sounds:
 links:
   docs: ""                         # docs URL shown in Help/Info (empty = hidden)
   support: ""                      # support URL shown in Help/Info (empty = hidden)
-
-debug:
-  commands-enabled: false           # temporary developer test commands - keep false

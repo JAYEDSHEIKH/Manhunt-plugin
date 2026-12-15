@@ -1,4 +1,4 @@
-# Manhunt (Dev Beta 6)
+# Manhunt 1.0.0
 
 A Manhunt plugin for **PaperMC 26.1 - 26.3** (Java 25): hunter compasses, persistent perks,
 head start, win conditions, a live HUD, stats, and two "ability balls" (Danger Zone and Flight).
@@ -6,11 +6,11 @@ head start, win conditions, a live HUD, stats, and two "ability balls" (Danger Z
 ## Build
 
 ```bash
-./gradlew build          # or: gradle build
+./gradlew build            # release jar: build/libs/manhunt-v1.jar
+./gradlew build -Pdev      # same, plus the test suite
 ```
 
-The plugin jar is written to `build/libs/manhunt-dev-beta-6.jar`. bStats is shaded and
-relocated into `io.github.manhunt.libs` by the Shadow plugin.
+bStats is shaded and relocated into `io.github.manhunt.libs` by the Shadow plugin.
 
 ## Run a test server
 
@@ -25,30 +25,26 @@ Set `online-mode=false` on the test server only so you can join with two clients
 `/manhunt` (alias `/mh`)
 
 | Command | Permission |
-|---------|------------|
+|---|---|
 | `menu` | `manhunt.admin.gui` |
 | `hunter add/remove <players>` | `manhunt.admin.roles` |
 | `runner add/remove <players>` | `manhunt.admin.roles` |
 | `list` | `manhunt.admin.roles` |
-| `start` / `stop` | `manhunt.admin.hunt` |
+| `start [force]` / `stop` | `manhunt.admin.hunt` |
+| `win <runners\|hunters>` / `reset` | `manhunt.admin.hunt` |
+| `give <danger_zone\|flight\|compass\|kit> <players> [tier]` | `manhunt.admin.items` |
+| `zone place [tier] [here\|x y z]` / `zone clear` | `manhunt.admin.items` |
 | `effect give <players> <effect> [amplifier]` | `manhunt.admin.effects` |
-| `effect clear <players> [effect]` | `manhunt.admin.effects` |
-| `effect list [player]` | `manhunt.admin.effects` |
+| `effect clear <players> [effect]` / `effect list [player]` | `manhunt.admin.effects` |
 | `compass` | hunters only |
-| `spin [ui]` | `manhunt.spin` |
-| `status` | `manhunt.status` |
+| `status [full]` | `manhunt.status` (`full`: `manhunt.admin.hunt`) |
 | `reload` | `manhunt.admin.settings` |
-| `doctor` / `doctor dump` | `manhunt.admin.doctor` |
-| `help [page]` | everyone |
+| `doctor [dump\|verify\|compass <hunter>]` | `manhunt.admin.doctor` |
+| `stats [player]` / `stats reset` | `manhunt.status` / `manhunt.admin.settings` |
+| `spin [ui]` | `manhunt.spin` |
+| `help` | everyone |
 
-`/manhunt help` is paged and clickable in game. It is generated from one command
-registry, so it always matches the real command tree (debug commands are excluded).
-
-### Developer debug commands (temporary)
-
-Enable them with `debug.commands-enabled: true` in `config.yml` and **restart** the server.
-They require `manhunt.debug` (default: op), separate from `manhunt.admin`. They live under
-`/manhunt debug` (or `/mh debug`) and are not shown in the `/` command list or `/manhunt help`.
+`start force` skips the countdown, head start and minimum-player checks.
 
 ## Permissions
 
@@ -58,37 +54,34 @@ They require `manhunt.debug` (default: op), separate from `manhunt.admin`. They 
 | `manhunt.admin.gui` | false | Open the admin GUI |
 | `manhunt.admin.hunt` | false | Start, stop, force-win and reset hunts |
 | `manhunt.admin.roles` | false | Assign/remove roles and list the roster |
-| `manhunt.admin.items` | false | Give compasses, ability balls and kits |
+| `manhunt.admin.items` | false | Give items, place zones |
 | `manhunt.admin.effects` | false | Manage persistent perks |
-| `manhunt.admin.settings` | false | Reload and edit settings; receive update notices |
-| `manhunt.admin.doctor` | false | Run `/manhunt doctor` |
-| `manhunt.debug` | op | Temporary developer commands |
-| `manhunt.status` | true | View hunt status |
+| `manhunt.admin.settings` | false | Reload, edit settings, reset stats |
+| `manhunt.admin.doctor` | false | Run diagnostics and verification |
+| `manhunt.status` | true | View status and stats |
+| `manhunt.spin` | true | Open a SpinToWin wheel |
 
 ## LuckPerms contexts
 
 When LuckPerms is installed, Manhunt registers a context calculator (all LuckPerms code
 lives in `LuckPermsHook`). Contexts are recalculated immediately when a role or the hunt
-state changes, so rules apply without a relog.
+state changes.
 
 | Context | Values |
 |---------|--------|
 | `manhunt:state` | `idle`, `countdown`, `headstart`, `running`, `ended` |
 | `manhunt:role` | `hunter`, `runner`, `none` |
 
-Example rule (give hunters access to the item menu only while a hunt runs):
-
 ```
 /lp group hunter permission set manhunt.admin.items true context manhunt:role=hunter
-/lp group hunter permission set manhunt.debug false context manhunt:state=idle
 ```
 
 Without LuckPerms the hook is never created and every context call is a no-op.
 
 ## PlaceholderAPI
 
-Soft dependency (`PlaceholderAPI`), isolated in `PlaceholderApiHook`. The expansion
-identifier is `manhunt` and it is persistent.
+Soft dependency, isolated in `PlaceholderApiHook`. The expansion identifier is `manhunt`
+and it is persistent.
 
 | Placeholder | Value |
 |-------------|-------|
@@ -104,16 +97,12 @@ identifier is `manhunt` and it is persistent.
 | `%manhunt_wins%` | Lifetime wins of the player (stats.yml) |
 | `%manhunt_deaths%` | Lifetime deaths of the player (stats.yml) |
 
-Debug dummies are never exposed through these placeholders; counts only include real
-players. Without PlaceholderAPI the hook is never created.
-
 ## SpinToWin
 
-Soft dependency (`SpinToWin`), isolated in `SpinToWinHook`. Manhunt registers an
-item hook named `Manhunt` into SpinToWin's hook registry, so SpinToWin rewards and
-prices can use `hook-plugin: Manhunt` with `compass`, `danger_zone[;;tier]` or
-`flight`. `/manhunt spin [ui]` opens a SpinToWin UI. See `SPINTOWIN-HOOK.md`.
-Without SpinToWin the hook is never created.
+Soft dependency, isolated in `SpinToWinHook`. Manhunt registers an item hook named
+`Manhunt`, so SpinToWin rewards and prices can use `hook-plugin: Manhunt` with `compass`,
+`danger_zone[;;tier]` or `flight`. `/manhunt spin [ui]` opens a SpinToWin UI. See
+`SPINTOWIN-HOOK.md`. Without SpinToWin the hook is never created.
 
 ## Events and API
 
@@ -126,15 +115,6 @@ All events live in `io.github.manhunt.api.event` and are normal Bukkit events.
 | `RunnerEliminatedEvent` | no | `runnerId()`, `runnerName()`, `reason()` |
 | `AbilityAwardEvent` | no | `player()`, `ability()`, `tier()`, `source()` (`milestone`, `flight`, `admin`) |
 | `AbilityUseEvent` | yes | `player()`, `ability()`, `tier()` |
-
-```java
-@EventHandler
-public void onAbilityUse(AbilityUseEvent event) {
-    if (event.ability() == AbilityType.FLIGHT) {
-        event.setCancelled(true); // the ball stays in the inventory
-    }
-}
-```
 
 The read-only `io.github.manhunt.api.ManhuntApi` is registered in the ServicesManager:
 
@@ -156,13 +136,14 @@ int runners = api.runnersAlive();
 `config.yml`, `gui.yml` and `lang/<language>.yml` all carry a `config-version`.
 On every load, Manhunt merges missing keys from the bundled defaults **without
 overwriting user values**. Before a file is changed, a timestamped copy is written to
-`plugins/Manhunt/backups/`, and every added key is logged.
+`plugins/Manhunt/backups/`, and every added key is logged. Obsolete keys from older
+releases are removed with a backup.
 
 ### config.yml
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `config-version` | `6` | Managed automatically |
+| `config-version` | `7` | Managed automatically |
 | `language` | `en` | Language file in `lang/`, missing keys fall back to `en` |
 | `hunt.countdown-seconds` | `5` | Countdown before the head start |
 | `hunt.head-start-seconds` | `30` | Head start length |
@@ -183,7 +164,9 @@ overwriting user values**. Before a file is changed, a timestamped copy is writt
 | `metrics.enabled` | `true` | bStats (only active when a plugin id is configured) |
 | `sounds.success` / `sounds.deny` | orb pickup / bass | Command feedback sounds |
 | `links.docs` / `links.support` | empty | URLs shown in Help/Info |
-| `debug.commands-enabled` | `false` | Temporary debug commands |
+
+`abilities.danger-zone.count-mode` is reserved for a future per-hunter milestone mode;
+the current release always uses team totals.
 
 ### gui.yml
 
@@ -194,19 +177,18 @@ merged from the bundled defaults.
 
 Every player-facing string in MiniMessage format. To translate, copy `en.yml` to
 `lang/<code>.yml`, translate what you want, and set `language: <code>` in `config.yml`.
-Missing keys automatically fall back to English. Only English is shipped; no machine
-translations are included.
+Missing keys automatically fall back to English. Only English is shipped.
 
 An old `messages.yml` is migrated automatically: it is backed up into `backups/`, its
 customizations are merged into `lang/en.yml`, and the old file is removed.
 
 ## /manhunt doctor
 
-`/manhunt doctor` prints plugin/server/Java versions, LuckPerms and PlaceholderAPI hook
-status, config validation results (out-of-range or unknown values) and counts of active
-tasks, open menus, active zones and dummies. `doctor dump` writes the same report to
-`plugins/Manhunt/doctor-<timestamp>.txt` (no secrets). A Doctor button is available in
-the GUI Help/Info menu.
+`/manhunt doctor` prints plugin/server/Java versions, hook status, config validation
+results and counts of active tasks, open menus and zones. `doctor dump` writes the same
+report to `plugins/Manhunt/doctor-<timestamp>.txt` (no secrets). `doctor verify` checks
+compass, leftover and perk invariants, and `doctor compass <hunter>` prints the target,
+mode, world and distance for one hunter.
 
 ## FAQ
 
@@ -221,14 +203,8 @@ plugin's config, language and GUI files.
 **Do I need LuckPerms or PlaceholderAPI?** No. Both are soft dependencies; without them
 the matching hook is never created.
 
-**Are dummies shown in placeholders?** No. Debug dummies are excluded from all
-PlaceholderAPI values.
-
 **Why are update checks / bStats silent?** Both stay inactive until real IDs are set in
 `BuildInfo`; the plugin logs a debug message and continues.
 
 **Are ability balls lost on death?** No. Unused balls are returned on respawn and cannot
 be dropped. Danger Zone damage uses `Player#damage`, so armor reduces it.
-
-**Where do wins and deaths come from?** `stats.yml`: global hunt totals plus per-player
-`players.<uuid>.wins` / `.deaths` used by PlaceholderAPI.

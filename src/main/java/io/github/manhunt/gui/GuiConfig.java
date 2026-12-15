@@ -2,6 +2,7 @@ package io.github.manhunt.gui;
 
 import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.util.ConfigMerger;
+import io.github.manhunt.util.ConfigPruner;
 import io.github.manhunt.util.ConfigVersion;
 import java.io.File;
 import java.io.InputStream;
@@ -33,6 +34,14 @@ public final class GuiConfig {
         File file = new File(plugin.getDataFolder(), "gui.yml");
         if (!file.exists()) {
             plugin.saveResource("gui.yml", false);
+        }
+        try {
+            if (ConfigPruner.remove(file, List.of(), List.of("titles.debug"),
+                    new File(plugin.getDataFolder(), "backups"))) {
+                plugin.console().info("gui.yml: removed obsolete debug title (backup written).");
+            }
+        } catch (Exception ex) {
+            plugin.console().warn("Could not prune gui.yml: " + ex.getMessage());
         }
         YamlConfiguration defaults = defaults();
         if (defaults != null) {

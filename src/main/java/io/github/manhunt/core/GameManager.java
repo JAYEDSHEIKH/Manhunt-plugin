@@ -116,7 +116,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role set: " + player.getName() + " -> " + role);
             plugin.refreshLuckPermsContext(player);
-            plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
+            notifyRoleChanged(player);
         }
     }
 
@@ -140,7 +140,7 @@ public final class GameManager implements Listener {
                     Placeholder.unparsed("role", role.name()));
             plugin.console().info("Role removed: " + player.getName() + " <- " + role);
             plugin.refreshLuckPermsContext(player);
-            plugin.debugVerify().roleChanged(player); // TODO(remove-debug)
+            notifyRoleChanged(player);
             if (state == GameState.RUNNING) {
                 checkRunnerWinCondition();
             }
@@ -161,6 +161,17 @@ public final class GameManager implements Listener {
         int count = 0;
         for (Role value : session.roles().values()) {
             if (value == role) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Runners that are still in the hunt (not eliminated). */
+    public int countRunnersAlive() {
+        int count = 0;
+        for (var entry : session.roles().entrySet()) {
+            if (entry.getValue() == Role.RUNNER && !session.eliminatedRunners().contains(entry.getKey())) {
                 count++;
             }
         }
@@ -206,11 +217,13 @@ public final class GameManager implements Listener {
             return false;
         }
         for (UUID id : session.roles().keySet()) {
-            Participant participant = plugin.participants().resolve(id); // TODO(remove-debug)
+            Participant participant = plugin.participants().resolve(id);
             if (participant == null || !participant.valid()) {
                 plugin.messages().send(sender, "hunt.need-players",
                         Placeholder.unparsed("hunters", String.valueOf(plugin.config().minHunters())),
-                        Placeholder.unparsed("runners", String.valueOf(plugin.config().minRunners())));
+                        Placeholder.unparsed("runners", String.valueOf(plugin.config().minRunners())),
+                        Placeholder.unparsed("hunters_now", String.valueOf(hunters)),
+                        Placeholder.unparsed("runners_now", String.valueOf(runners)));
                 return false;
             }
         }
@@ -243,8 +256,8 @@ public final class GameManager implements Listener {
         plugin.getServer().getPluginManager().callEvent(new io.github.manhunt.api.event.HuntStartEvent(plugin));
     }
 
-    /** Starts a hunt without countdown/head start or minimum-player validation. */
-    public boolean debugStart(CommandSender sender) { // TODO(remove-debug)
+    /** Starts a hunt without countdown, head start or minimum-player validation. */
+    public boolean forceStart(CommandSender sender) {
         if (state != GameState.IDLE) {
             plugin.messages().send(sender, "hunt.already-running");
             return false;
@@ -304,7 +317,9 @@ public final class GameManager implements Listener {
             headStartTask = null;
         }
         setState(GameState.RUNNING);
-        plugin.dummies().releaseHunters(); // TODO(remove-debug)
+        if (plugin.huntExtension() != null) {
+            plugin.huntExtension().huntRunning();
+        }
         restoreBlindness();
         for (Player player : participants()) {
             if (session.isHunter(player.getUniqueId())) {
@@ -367,10 +382,9 @@ public final class GameManager implements Listener {
     }
 
     private void cleanup() {
-        if (plugin.debugCommands() != null) {
-            plugin.debugCommands().restoreScenarioOverrides(); // TODO(remove-debug)
+        if (plugin.huntExtension() != null) {
+            plugin.huntExtension().huntCleanup();
         }
-        plugin.dummies().clear(); // TODO(remove-debug)
         if (headStartTask != null) {
             headStartTask.cancel();
             headStartTask = null;
@@ -435,6 +449,12 @@ public final class GameManager implements Listener {
         }
     }
 
+    private void notifyRoleChanged(Player player) {
+        if (plugin.huntExtension() != null) {
+            plugin.huntExtension().roleChanged(player);
+        }
+    }
+
     public void eliminateRunner(UUID id, String name, String reason) {
         if (session.eliminatedRunners().contains(id)) {
             return;
@@ -446,6 +466,10 @@ public final class GameManager implements Listener {
         }
         session.eliminatedRunners().add(id);
         plugin.console().info("Runner eliminated (" + reason + "): " + name);
+        Player online = plugin.getServer().getPlayer(id);
+        if (online != null && !online.isDead()) {
+            online.setGameMode(plugin.config().eliminatedGamemode());
+        }
         plugin.getServer().getPluginManager().callEvent(
                 new io.github.manhunt.api.event.RunnerEliminatedEvent(plugin, id, name, reason));
         checkRunnerWinCondition();

@@ -14,7 +14,7 @@ import org.bukkit.entity.Player;
 
 /**
  * Every PlaceholderAPI-specific line lives here. Only instantiated when
- * PlaceholderAPI is installed. Debug dummies are never exposed.
+ * PlaceholderAPI is installed. Non-player participants are never exposed.
  */
 public final class PlaceholderApiHook extends PlaceholderExpansion {
 

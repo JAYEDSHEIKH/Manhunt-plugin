@@ -90,16 +90,6 @@ public final class MilestoneTracker implements Listener {
         }
     }
 
-    // TODO(remove-debug)
-    public void debugSetDiamonds(int value) {
-        HuntSession session = plugin.game().session();
-        session.setDiamonds(value);
-        awardMilestones();
-        int perTier = plugin.config().diamondsPerTier();
-        session.setNextDiamondMilestone(((session.diamondsMined() / perTier) + 1) * perTier);
-        plugin.hud().updateDiamondProgress();
-    }
-
     private boolean give(Player player, AbilityType type, int tier) {
         ItemStack stack = plugin.abilityItems().create(type, tier);
         boolean delivered = false;

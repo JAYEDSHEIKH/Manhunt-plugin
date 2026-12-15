@@ -287,7 +287,7 @@ public final class Menus {
 
     public PagedMenu stats() {
         PagedMenu menu = new PagedMenu(plugin, "stats", 6, "manhunt.admin.gui", slots(6));
-        menu.entries(plugin.stats().debugSnapshot().entrySet().stream().map(entry -> {
+        menu.entries(plugin.stats().snapshot().entrySet().stream().map(entry -> {
             ItemStack stack = new ItemStack(Material.PAPER);
             stack.editMeta(meta -> {
                 meta.displayName(mm.deserialize("<white>" + entry.getKey()));

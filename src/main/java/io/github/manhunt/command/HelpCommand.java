@@ -10,10 +10,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** Renders /manhunt help from {@link CommandRegistry}. */
+/** Renders the grouped /manhunt help from {@link CommandRegistry}. */
 public final class HelpCommand {
-
-    private static final int PAGE_SIZE = 8;
 
     private final ManhuntPlugin plugin;
 
@@ -21,38 +19,30 @@ public final class HelpCommand {
         this.plugin = plugin;
     }
 
-    public int show(CommandSender sender, int requestedPage) {
-        List<CommandRegistry.Entry> visible = CommandRegistry.ENTRIES.stream()
-                .filter(entry -> entry.visibleTo(sender))
-                .toList();
-        int pages = Math.max(1, (visible.size() + PAGE_SIZE - 1) / PAGE_SIZE);
-        int page = Math.min(Math.max(1, requestedPage), pages);
-
-        send(sender, plugin.messages().raw("help.header",
-                placeholder("page", String.valueOf(page)),
-                placeholder("pages", String.valueOf(pages))));
-        int start = (page - 1) * PAGE_SIZE;
-        for (int i = start; i < Math.min(visible.size(), start + PAGE_SIZE); i++) {
-            CommandRegistry.Entry entry = visible.get(i);
-            String usage = plugin.messages().string("help.entries." + entry.id() + ".usage", entry.id());
-            String description = plugin.messages().string("help.entries." + entry.id() + ".description", "");
-            String key = entry.permission().isEmpty() ? "help.entry-open" : "help.entry";
-            send(sender, plugin.messages().raw(key,
-                    placeholder("command", "/manhunt " + usage),
-                    placeholder("description", description),
-                    placeholder("permission", entry.permission())));
-        }
-        if (page > 1) {
-            send(sender, plugin.messages().raw("help.prev", placeholder("page", String.valueOf(page - 1))));
-        }
-        if (page < pages) {
-            send(sender, plugin.messages().raw("help.next", placeholder("page", String.valueOf(page + 1))));
+    public int show(CommandSender sender) {
+        send(sender, plugin.messages().raw("help.header"));
+        for (String group : CommandRegistry.GROUPS) {
+            List<CommandRegistry.Entry> visible = CommandRegistry.ENTRIES.stream()
+                    .filter(entry -> entry.group().equals(group))
+                    .filter(entry -> entry.visibleTo(sender))
+                    .toList();
+            if (visible.isEmpty()) {
+                continue;
+            }
+            send(sender, plugin.messages().raw("help.group",
+                    placeholder("label", plugin.messages().string("help.groups." + group))));
+            for (CommandRegistry.Entry entry : visible) {
+                String usage = plugin.messages().string("help.entries." + entry.id() + ".usage", entry.id());
+                String description = plugin.messages().string("help.entries." + entry.id() + ".description", "");
+                String key = entry.permission().isEmpty() ? "help.entry-open" : "help.entry";
+                send(sender, plugin.messages().raw(key,
+                        placeholder("command", "/manhunt " + usage),
+                        placeholder("description", description),
+                        placeholder("permission", entry.permission())));
+            }
         }
         sendLinks(sender);
         send(sender, plugin.messages().raw("help.footer"));
-        if (visible.size() < CommandRegistry.ENTRIES.size()) {
-            send(sender, plugin.messages().raw("help.filtered"));
-        }
         return 1;
     }
 
