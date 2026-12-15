@@ -52,8 +52,8 @@ public final class AbilityListener implements Listener {
         }
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (!plugin.game().session().isHunter(player.getUniqueId())) {
-            plugin.messages().send(player, "ability.hunters-only");
+        if (!plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.participants-only");
             return;
         }
         int tier = plugin.abilityItems().tierOf(item);

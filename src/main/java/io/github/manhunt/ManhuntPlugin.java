@@ -24,6 +24,8 @@ import io.github.manhunt.gui.MenuManager;
 import io.github.manhunt.gui.Menus;
 import io.github.manhunt.hook.LuckPermsHook;
 import io.github.manhunt.hook.PlaceholderApiHook;
+import io.github.manhunt.hook.SpinIntegration;
+import io.github.manhunt.hook.SpinToWinHook;
 import io.github.manhunt.metrics.BStats;
 import io.github.manhunt.perk.PerkListener;
 import io.github.manhunt.perk.PerkManager;
@@ -78,6 +80,7 @@ public final class ManhuntPlugin extends JavaPlugin {
     private AdminActions adminActions;
     private LuckPermsHook luckPermsHook;
     private PlaceholderApiHook placeholderApiHook;
+    private SpinIntegration spinIntegration;
     private UpdateChecker updateChecker;
     private ManhuntApi manhuntApi;
 
@@ -195,6 +198,13 @@ public final class ManhuntPlugin extends JavaPlugin {
             placeholderApiHook.register();
         } else {
             console.info("PlaceholderAPI not found - placeholders disabled.");
+        }
+        if (getServer().getPluginManager().getPlugin("SpinToWin") != null) {
+            SpinToWinHook spinToWinHook = new SpinToWinHook(this);
+            spinToWinHook.register();
+            spinIntegration = spinToWinHook;
+        } else {
+            console.info("SpinToWin not found - spin hook disabled.");
         }
     }
 
@@ -404,6 +414,10 @@ public final class ManhuntPlugin extends JavaPlugin {
 
     public PlaceholderApiHook placeholderApiHook() {
         return placeholderApiHook;
+    }
+
+    public SpinIntegration spinIntegration() {
+        return spinIntegration;
     }
 
     public UpdateChecker updateChecker() {

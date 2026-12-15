@@ -1,6 +1,6 @@
 # Manhunt (Dev Beta 6)
 
-A Manhunt plugin for **PaperMC 26.3** (Java 25): hunter compasses, persistent perks,
+A Manhunt plugin for **PaperMC 26.1 - 26.3** (Java 25): hunter compasses, persistent perks,
 head start, win conditions, a live HUD, stats, and two "ability balls" (Danger Zone and Flight).
 
 ## Build
@@ -35,6 +35,7 @@ Set `online-mode=false` on the test server only so you can join with two clients
 | `effect clear <players> [effect]` | `manhunt.admin.effects` |
 | `effect list [player]` | `manhunt.admin.effects` |
 | `compass` | hunters only |
+| `spin [ui]` | `manhunt.spin` |
 | `status` | `manhunt.status` |
 | `reload` | `manhunt.admin.settings` |
 | `doctor` / `doctor dump` | `manhunt.admin.doctor` |
@@ -105,6 +106,14 @@ identifier is `manhunt` and it is persistent.
 
 Debug dummies are never exposed through these placeholders; counts only include real
 players. Without PlaceholderAPI the hook is never created.
+
+## SpinToWin
+
+Soft dependency (`SpinToWin`), isolated in `SpinToWinHook`. Manhunt registers an
+item hook named `Manhunt` into SpinToWin's hook registry, so SpinToWin rewards and
+prices can use `hook-plugin: Manhunt` with `compass`, `danger_zone[;;tier]` or
+`flight`. `/manhunt spin [ui]` opens a SpinToWin UI. See `SPINTOWIN-HOOK.md`.
+Without SpinToWin the hook is never created.
 
 ## Events and API
 

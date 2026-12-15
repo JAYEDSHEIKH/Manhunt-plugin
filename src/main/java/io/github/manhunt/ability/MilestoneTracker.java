@@ -62,16 +62,16 @@ public final class MilestoneTracker implements Listener {
         while (session.diamondsMined() >= session.nextDiamondMilestone()) {
             int milestone = session.nextDiamondMilestone();
             int tier = Math.min(milestone / perTier, maxTier);
-            List<Player> hunters = session.onlineHunters(plugin.getServer()).stream()
+            List<Player> recipients = plugin.game().participants().stream()
                     .filter(plugin.game()::isActiveParticipant).toList();
             int awarded = 0;
-            for (Player hunter : hunters) {
-                if (give(hunter, AbilityType.DANGER_ZONE, tier)) {
+            for (Player recipient : recipients) {
+                if (give(recipient, AbilityType.DANGER_ZONE, tier)) {
                     awarded++;
                 }
             }
             plugin.console().milestone("Milestone " + milestone + "/" + milestone + " diamonds -> Danger Zone T"
-                    + tier + " given to " + awarded + " hunter(s)");
+                    + tier + " given to " + awarded + " participant(s)");
             for (Player online : plugin.getServer().getOnlinePlayers()) {
                 if (plugin.game().isParticipant(online)) {
                     online.sendMessage(plugin.messages().prefixed("ability.milestone",
@@ -169,12 +169,15 @@ public final class MilestoneTracker implements Listener {
             }
         }
         session.setFlightAwarded(true);
-        for (Player hunter : hunters) {
-            give(hunter, AbilityType.FLIGHT, 1);
+        List<Player> recipients = plugin.game().participants().stream()
+                .filter(plugin.game()::isActiveParticipant).toList();
+        for (Player recipient : recipients) {
+            give(recipient, AbilityType.FLIGHT, 1);
         }
-        plugin.console().event("Flight ball awarded to " + hunters.size() + " hunter(s) (Nether round trip complete)");
-        for (Player hunter : hunters) {
-            hunter.sendMessage(plugin.messages().prefixed("ability.flight-awarded"));
+        plugin.console().event("Flight ball awarded to " + recipients.size()
+                + " participant(s) (Nether round trip complete)");
+        for (Player recipient : recipients) {
+            recipient.sendMessage(plugin.messages().prefixed("ability.flight-awarded"));
         }
     }
 }

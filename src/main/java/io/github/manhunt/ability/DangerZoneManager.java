@@ -23,13 +23,12 @@ public final class DangerZoneManager {
     }
 
     public boolean place(Player player, int tier) {
-        HuntSession session = plugin.game().session();
         if (plugin.game().state() != GameState.RUNNING) {
             plugin.messages().send(player, "ability.not-running");
             return false;
         }
-        if (!session.isHunter(player.getUniqueId()) || !plugin.game().isActiveParticipant(player)) {
-            plugin.messages().send(player, "ability.hunters-only");
+        if (!plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.participants-only");
             return false;
         }
 

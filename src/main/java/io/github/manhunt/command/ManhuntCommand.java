@@ -1,6 +1,7 @@
 package io.github.manhunt.command;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
@@ -8,6 +9,7 @@ import io.github.manhunt.ManhuntPlugin;
 import io.github.manhunt.core.GameState;
 import io.github.manhunt.core.Role;
 import io.github.manhunt.debug.DebugCommands;
+import io.github.manhunt.hook.SpinIntegration;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
@@ -71,6 +73,11 @@ public final class ManhuntCommand {
         root.then(node(Commands.literal("doctor")
                 .executes(this::doctor)
                 .then(Commands.literal("dump").executes(this::doctorDump)), "manhunt.admin.doctor"));
+        root.then(node(Commands.literal("spin")
+                .executes(ctx -> spin(ctx, null))
+                .then(Commands.argument("ui", StringArgumentType.word())
+                        .suggests(this::suggestUi)
+                        .executes(ctx -> spin(ctx, StringArgumentType.getString(ctx, "ui")))), "manhunt.spin"));
         if (debug != null) {
             try {
                 debug.attach(root); // TODO(remove-debug)
@@ -113,6 +120,36 @@ public final class ManhuntCommand {
         new io.github.manhunt.admin.Doctor(plugin).dump(ctx.getSource().getSender());
         plugin.feedback().success(ctx.getSource().getSender());
         return 1;
+    }
+
+    private int spin(CommandContext<CommandSourceStack> ctx, String ui) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (!(sender instanceof Player player)) {
+            plugin.messages().send(sender, "general.player-only");
+            plugin.feedback().deny(sender);
+            return 0;
+        }
+        SpinIntegration hook = plugin.spinIntegration();
+        if (hook == null || !hook.isHooked()) {
+            plugin.messages().send(player, "spin.not-installed");
+            plugin.feedback().deny(player);
+            return 0;
+        }
+        hook.openSpin(player, ui);
+        plugin.feedback().success(player);
+        return 1;
+    }
+
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestUi(
+            CommandContext<CommandSourceStack> ctx,
+            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        SpinIntegration hook = plugin.spinIntegration();
+        if (hook != null) {
+            for (String name : hook.uiNames()) {
+                builder.suggest(name);
+            }
+        }
+        return builder.buildFuture();
     }
 
     private void feedback(CommandSender sender, boolean success) {

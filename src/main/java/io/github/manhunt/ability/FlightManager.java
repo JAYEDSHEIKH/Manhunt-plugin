@@ -43,8 +43,8 @@ public final class FlightManager {
             plugin.messages().send(player, "ability.not-running");
             return false;
         }
-        if (!plugin.game().session().isHunter(player.getUniqueId()) || !plugin.game().isActiveParticipant(player)) {
-            plugin.messages().send(player, "ability.hunters-only");
+        if (!plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.participants-only");
             return false;
         }
         if (active.containsKey(player.getUniqueId()) || landing.containsKey(player.getUniqueId())) {
@@ -65,8 +65,8 @@ public final class FlightManager {
             plugin.messages().send(player, "ability.not-running");
             return false;
         }
-        if (!plugin.game().session().isHunter(player.getUniqueId()) || !plugin.game().isActiveParticipant(player)) {
-            plugin.messages().send(player, "ability.hunters-only");
+        if (!plugin.game().isActiveParticipant(player)) {
+            plugin.messages().send(player, "ability.participants-only");
             return false;
         }
         if (active.containsKey(player.getUniqueId()) || landing.containsKey(player.getUniqueId())) {

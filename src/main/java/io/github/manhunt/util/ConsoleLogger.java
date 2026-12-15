@@ -24,20 +24,28 @@ public final class ConsoleLogger {
     }
 
     public void banner(String version) {
+        String minecraft = org.bukkit.Bukkit.getMinecraftVersion();
+        String java = javaMajor();
         if (fancy) {
             logger.info(Component.text("╔" + WIDTH + "╗", NamedTextColor.DARK_GRAY));
             logger.info(Component.text("║  ", NamedTextColor.DARK_GRAY)
                     .append(Component.text("Manhunt", NamedTextColor.GOLD, TextDecoration.BOLD))
                     .append(Component.text("  v" + version, NamedTextColor.WHITE)));
             logger.info(Component.text("║  ", NamedTextColor.DARK_GRAY)
-                    .append(Component.text("Paper 26.3 · Java 25", NamedTextColor.GRAY)));
+                    .append(Component.text("Paper " + minecraft + " · Java " + java, NamedTextColor.GRAY)));
             logger.info(Component.text("╚" + WIDTH + "╝", NamedTextColor.DARK_GRAY));
         } else {
             logger.info(Component.text("+--------------------------------------+", NamedTextColor.DARK_GRAY));
             logger.info(Component.text("|  Manhunt  v" + version, NamedTextColor.GOLD));
-            logger.info(Component.text("|  Paper 26.3 / Java 25", NamedTextColor.GRAY));
+            logger.info(Component.text("|  Paper " + minecraft + " / Java " + java, NamedTextColor.GRAY));
             logger.info(Component.text("+--------------------------------------+", NamedTextColor.DARK_GRAY));
         }
+    }
+
+    private static String javaMajor() {
+        String version = System.getProperty("java.version", "?");
+        int dot = version.indexOf('.');
+        return dot > 0 ? version.substring(0, dot) : version;
     }
 
     public void info(String message) {
