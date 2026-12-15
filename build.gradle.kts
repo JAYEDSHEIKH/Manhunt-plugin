@@ -14,9 +14,11 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.273-stable")
+    compileOnly("io.papermc.paper:paper-api:26.1.2.build.74-stable")
     compileOnly("net.luckperms:api:5.4")
     compileOnly("me.clip:placeholderapi:2.12.3")
+    // Optional SpinToWin integration (soft dependency at runtime).
+    compileOnly(files("libs/SpinToWin.jar"))
     implementation("org.bstats:bstats-bukkit:3.2.1")
 }
 

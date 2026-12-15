@@ -1,4 +1,4 @@
-config-version: 6
+config-version: 7
 
 prefix: "<gradient:#ff4d4d:#ffb84d><bold>Manhunt</bold></gradient> <dark_gray>»</dark_gray> "
 
@@ -7,6 +7,10 @@ general:
   player-only: "<red>Only players can run that command."
   unknown-player: "<red>Player not found: <white><name>"
   reloaded: "<green>Config and messages reloaded."
+
+spin:
+  not-installed: "<red>SpinToWin is not installed on this server."
+  no-ui: "<red>No SpinToWin UI config was found."
 
 roles:
   added: "<green><player> is now a <role>."
@@ -539,6 +543,10 @@ help:
       usage: "doctor dump"
       description: "Write a diagnostics report to plugins/Manhunt/"
       permission: "manhunt.admin.doctor"
+    spin:
+      usage: "spin [ui]"
+      description: "Open a SpinToWin wheel"
+      permission: "manhunt.spin"
     help:
       usage: "help [page]"
       description: "Show this command list"
@@ -566,6 +574,7 @@ doctor:
   java: "Java"
   luckperms: "LuckPerms"
   placeholderapi: "PlaceholderAPI"
+  spintowin: "SpinToWin"
   dumped: "<green>Doctor report written to <white><file>"
   dump-failed: "<red>Could not write <white><file><red>: <gray><error>"
 

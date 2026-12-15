@@ -33,6 +33,7 @@ public final class CommandRegistry {
             new Entry("reload", "manhunt.admin.settings"),
             new Entry("doctor", "manhunt.admin.doctor"),
             new Entry("doctor-dump", "manhunt.admin.doctor"),
+            new Entry("spin", "manhunt.spin"),
             new Entry("help", ""));
 
     private CommandRegistry() {

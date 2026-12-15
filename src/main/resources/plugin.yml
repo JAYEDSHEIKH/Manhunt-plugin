@@ -1,11 +1,11 @@
 name: Manhunt
 version: '${version}'
 main: io.github.manhunt.ManhuntPlugin
-api-version: '26.3'
+api-version: '26.1'
 description: Manhunt with hunter compasses, perks, and ability balls
 authors: [Manhunt]
 prefix: Manhunt
-softdepend: [LuckPerms, PlaceholderAPI]
+softdepend: [LuckPerms, PlaceholderAPI, SpinToWin]
 
 permissions:
   manhunt.admin:
@@ -46,4 +46,7 @@ permissions:
     default: op
   manhunt.status:
     description: View hunt status
+    default: true
+  manhunt.spin:
+    description: Open a SpinToWin wheel
     default: true

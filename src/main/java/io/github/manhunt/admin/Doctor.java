@@ -65,6 +65,7 @@ public final class Doctor {
         lines.add(msg("doctor.separator"));
         lines.add(hook("doctor.luckperms", luckPermsStatus()));
         lines.add(hook("doctor.placeholderapi", placeholderApiStatus()));
+        lines.add(hook("doctor.spintowin", spinToWinStatus()));
         List<ConfigValidator.Issue> issues = ConfigValidator.validate(plugin, plugin.getConfig());
         lines.add(configLine(issues));
         for (ConfigValidator.Issue issue : issues) {
@@ -117,6 +118,14 @@ public final class Doctor {
 
     private String placeholderApiStatus() {
         PlaceholderApiHook hook = plugin.placeholderApiHook();
+        if (hook == null) {
+            return "doctor.status.not-installed";
+        }
+        return hook.isHooked() ? "doctor.status.hooked" : "doctor.status.failed";
+    }
+
+    private String spinToWinStatus() {
+        io.github.manhunt.hook.SpinIntegration hook = plugin.spinIntegration();
         if (hook == null) {
             return "doctor.status.not-installed";
         }
