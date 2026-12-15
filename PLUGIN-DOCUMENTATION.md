@@ -133,25 +133,71 @@ Example rule: give `manhunt.admin.hunt` only in context `manhunt:state=running`,
 
 ## Configuration
 
-`config.yml` groups:
+`config.yml` keys:
 
-- `hunt` — countdown, head start, freeze, minimum hunters/runners
-- `runners` — lives, eliminated game mode, disconnect grace
-- `compass` — update ticks, distance display, container blocking
-- `effects` — perk particles/icon
-- `abilities.danger-zone` — item, diamonds per tier, max tier, zone size/range, chances, damage, max zones, per-tier duration/interval
-- `abilities.flight` — item, duration, repeatable, fall-immunity timeout
-- `logging` — debug, fancy output
-- `stats` — enabled
-- `debug` — `commands-enabled`
-- `language` — language code (default `en`)
-- `updates` — `check`
-- `metrics` — `enabled`
-- `links` — docs/support URLs for the Help menu
+```yaml
+config-version: <int>
+language: en
+hunt:
+  countdown-seconds: 5
+  head-start-seconds: 30
+  freeze-hunters-during-head-start: true
+  min-hunters: 1
+  min-runners: 1
+runners:
+  lives: 1
+  eliminated-gamemode: SPECTATOR
+  disconnect-grace-seconds: 60
+compass:
+  update-ticks: 20
+  show-distance: true
+  block-moving-to-containers: true
+effects:
+  show-particles: false
+  show-icon: true
+abilities:
+  danger-zone:
+    item: HEART_OF_THE_SEA
+    count-mode: TEAM_TOTAL
+    diamonds-per-tier: 35
+    max-tier: 3
+    zone-size: 20
+    vertical-range: 24
+    chance-percent: { runner: 10, hunter: 20 }
+    damage-hearts: 1.0
+    max-active-zones: 3
+    tiers:
+      tier-1: { duration-seconds: 15, strike-interval-ticks: 20 }
+      tier-2: { duration-seconds: 20, strike-interval-ticks: 15 }
+      tier-3: { duration-seconds: 30, strike-interval-ticks: 10 }
+  flight:
+    item: FEATHER
+    duration-seconds: 10
+    repeatable: false
+    fall-immunity-timeout-seconds: 30
+logging:
+  debug: false
+  fancy: true
+stats:
+  enabled: true
+debug:
+  commands-enabled: false
+updates:
+  check: false
+metrics:
+  enabled: true
+links:
+  docs: <url>
+  support: <url>
+```
 
-`config-version` is stored in `config.yml`, `gui.yml` and language files. On load, missing keys are merged from bundled defaults without overwriting user values; a timestamped backup is written to `plugins/Manhunt/backups/` before changes.
+Every numeric value is clamped to a safe range. Invalid materials, game modes, NaN damage and out-of-range chances log a warning and fall back to defaults.
 
-`gui.yml` controls GUI titles, filler, button materials/names and sounds. Defaults live in code and are merged on load.
+`config-version` is stored in `config.yml`, `gui.yml` and language files. On load, missing keys are merged from bundled defaults without overwriting user values; a timestamped backup is written to `plugins/Manhunt/backups/` before changes and added keys are logged.
+
+`gui.yml` controls GUI titles, filler material, button materials/names and click sounds. Defaults live in code and are merged on load, so deleting a key restores its default.
+
+`lang/en.yml` holds every player-facing string in MiniMessage format (prefix, hunt, roles, compass, perks, abilities, debug, GUI, verify, usage text).
 
 ## Multi-language
 
@@ -169,15 +215,56 @@ Messages live in `lang/en.yml` (MiniMessage). Set `language:` in `config.yml`. M
 
 ## Debug suite (temporary, `manhunt.debug`)
 
-Enable with `debug.commands-enabled: true` (runtime-checked; `/manhunt reload` applies it). `/manhunt debug` opens a clickable help menu.
+Enable with `debug.commands-enabled: true` (runtime-checked; `/manhunt reload` applies it). `/manhunt debug` or `/manhunt debug help [group]` opens the clickable help menu (groups: Scenarios, Game, Items, Checks, Tools, Tips). `/manhunt debug menu` opens the debug GUI.
 
-- **Scenarios:** runner, hunter, portal, diamonds, flight, stop
-- **Dummies:** spawn hunter/runner zombie stand-ins, teleport them across dimensions, list, clear
-- **Checks:** verify (compass/leftovers/perks), verify auto
-- **Tools:** state, zone, zone clear, zone-sim, flight, compass info, stats dump/reset, logs debug
-- **Game:** start, win runners/hunters, reset
+**Full command tree**
 
-Debug code lives in `io.github.manhunt.debug`; hooks outside it are marked `// TODO(remove-debug)`.
+```
+/manhunt debug menu
+/manhunt debug help [scenarios|game|items|checks|tools|tips]
+
+/manhunt debug scenario runner [count]
+/manhunt debug scenario hunter [count]
+/manhunt debug scenario portal
+/manhunt debug scenario diamonds
+/manhunt debug scenario flight
+/manhunt debug scenario stop
+
+/manhunt debug dummy spawn <hunter|runner> [count]
+/manhunt debug dummy tp <n|all> <overworld|nether|end|here>
+/manhunt debug dummy list
+/manhunt debug dummy clear
+
+/manhunt debug give <danger_zone|flight|compass|kit> <players> [tier]
+
+/manhunt debug state
+/manhunt debug start
+/manhunt debug win <runners|hunters>
+/manhunt debug reset
+
+/manhunt debug zone [tier] [here|<x> <y> <z>]
+/manhunt debug zone clear
+/manhunt debug zone-sim <runs>
+
+/manhunt debug verify
+/manhunt debug verify auto <on|off>
+
+/manhunt debug stats <dump|reset>
+/manhunt debug logs debug <on|off>
+/manhunt debug flight <player> [seconds]
+/manhunt debug compass info <hunter>
+```
+
+**What each group does**
+
+- **Scenarios** set up a complete test in one command: roles are assigned, dummies spawn 12–20 blocks away, in-memory overrides are applied (3s countdown, 5s head start, 3 diamonds/tier), the hunt starts, and a “check this” list is printed. `scenario stop` clears dummies, overrides and hunt state.
+- **Game** covers `start` (skips countdown/head start and minimum counts), `win runners|hunters` (real end sequence), `reset` (hard cleanup) and `state` (roles, targets, diamonds, milestone, Nether flags, zones, fall immunity, perks, dummies).
+- **Items** covers `give` (balls, compass, or a kit), `zone` placement by tier and location, `zone clear`, `zone-sim` (rolls the configured hit chances), and `flight`.
+- **Checks** covers `verify` (compass counts, leftovers while IDLE, assigned perks active) and `verify auto on|off` (runs 2 ticks after respawn, world change or role change).
+- **Tools** covers `stats dump|reset`, `logs debug on|off`, and `compass info <hunter>`.
+- **Tips** lists useful vanilla commands such as `/execute in minecraft:the_nether run tp @s ~ ~ ~` and `/kill`.
+
+Debug code lives in `io.github.manhunt.debug`; hooks outside it are marked `// TODO(remove-debug)`. Dummies are PDC-tagged zombies removed on scenario stop, hunt reset, plugin disable and orphan cleanup.
 
 ## Custom enchant design
 
