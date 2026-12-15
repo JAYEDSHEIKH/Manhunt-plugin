@@ -27,7 +27,7 @@ public final class DangerZoneManager {
             plugin.messages().send(player, "ability.not-running");
             return false;
         }
-        if (!plugin.game().isActiveParticipant(player)) {
+        if (!plugin.game().canUseAbilities(player)) {
             plugin.messages().send(player, "ability.participants-only");
             return false;
         }

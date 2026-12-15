@@ -52,7 +52,7 @@ public final class AbilityListener implements Listener {
         }
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (!plugin.game().isActiveParticipant(player)) {
+        if (!plugin.game().canUseAbilities(player)) {
             plugin.messages().send(player, "ability.participants-only");
             return;
         }

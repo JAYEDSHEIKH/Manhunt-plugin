@@ -26,3 +26,6 @@ First clean production release. Gameplay is unchanged.
   to `docs/roadmap/ENCHANTS.md`.
 - Verified loading on Paper 26.3 with LuckPerms and PlaceholderAPI present and SpinToWin
   absent.
+
+## Unreleased
+- Ability balls can now be used by hunters and runners in Creative mode (Spectator and eliminated players are still blocked). Danger Zone hit rolls still exclude Creative players.

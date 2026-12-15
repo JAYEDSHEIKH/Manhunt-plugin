@@ -201,6 +201,13 @@ public final class GameManager implements Listener {
         return mode != GameMode.SPECTATOR && mode != GameMode.CREATIVE;
     }
 
+    /** Ability use is allowed in Creative (for testing) but not Spectator. */
+    public boolean canUseAbilities(Player player) {
+        return isParticipant(player)
+                && !session.eliminatedRunners().contains(player.getUniqueId())
+                && player.getGameMode() != GameMode.SPECTATOR;
+    }
+
     // ------------------------------------------------------------------ start
 
     public boolean start(CommandSender sender) {
